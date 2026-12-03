@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
    JSONObject series=new JSONObject().put("id",900000).put("title","Тестовое аниме"),tr=new JSONObject().put("id",1).put("type","voiceRu");
    for(int n=1;n<=2;n++){Downloads.enqueue(this,series,new JSONObject().put("id",900000+n).put("episodeFull",n+" серия").put("episodeInt",""+n),tr);DownloadService.ensure(this);}
    runOnUiThread(()->{DownloadService.ensure(this);showTab(3);});}catch(Exception e){runOnUiThread(()->alert(e.getMessage()));}});}
+  FontCache.warm(this);
   io.execute(()->{State.checkNewEpisodes(this,3600*1000L);runOnUiThread(this::refreshIfHome);});
   if(getIntent().getBooleanExtra("development_test_subscriber",false))replaySubscriber();
   if(getIntent().hasExtra("development_test_video")){Intent test=new Intent(this,PlayerActivity.class);test.putStringArrayListExtra("urls",new ArrayList<>(Arrays.asList(getIntent().getStringExtra("development_test_video"))));test.putStringArrayListExtra("labels",new ArrayList<>(Arrays.asList("Тест ASS")));test.putExtra("subtitles",getIntent().getStringExtra("development_test_subtitles"));test.putExtra("title","Проверка русских ASS-субтитров");test.putExtra("key","subtitle-test-"+System.nanoTime());test.putExtra("hasNext",true);startActivity(test);}
