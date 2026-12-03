@@ -53,10 +53,10 @@ gradle -p android assembleRelease
 
 Xcode с iPhoneOS SDK и Python 3.
 
-1. Скачайте `VLCKit-all.xcframework.zip` 3.6.0:
-   https://github.com/tylerjonesio/vlckit-spm/releases/download/3.6.0/VLCKit-all.xcframework.zip
-   (SHA-256 `5da4747e001900bbb4153f58db2be4695096c9c2350aea00376ad67b39c053f6`)
-   и распакуйте `VLCKit-all.xcframework` в `reference/`.
+1. Скачайте официальный пакет MobileVLCKit 3.7.5 (ядро VLC 3.0.24):
+   https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz
+   (SHA-256 `a76f7a6cfcde4209b56f943e6e18400659d8a7a93ff482f8b1d059468d11e6be`)
+   и положите `MobileVLCKit.xcframework` из него в `reference/`.
 2. `python3 ios/generate-project.py`
 3. `xcodebuild -project ios/NightAnime.xcodeproj -scheme NightAnime -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build`
 4. `python3 package.py` соберёт неподписанный IPA.

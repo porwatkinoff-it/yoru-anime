@@ -4,7 +4,7 @@ def shikiKeys = { def f = new File(rootProject.projectDir.parentFile, 'shikimori
 def q = { v -> '"' + (v ?: '').toString().replace('\\','\\\\').replace('"','\\"') + '"' }
 android {
  namespace 'com.resvvt.nightanime'
- compileSdk 35
+ compileSdk 36
  defaultConfig { applicationId 'com.resvvt.nightanime'; minSdk 28; targetSdk 35; versionCode 37; versionName '2.3.4.2'; ndk { abiFilters 'armeabi-v7a','arm64-v8a' }
   buildConfigField 'String', 'SHIKI_ID', q(shikiKeys.client_id); buildConfigField 'String', 'SHIKI_SECRET', q(shikiKeys.client_secret) }
  buildFeatures { buildConfig true }
@@ -13,6 +13,6 @@ android {
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
- implementation 'org.videolan.android:libvlc-all:3.6.5'
+ implementation 'org.videolan.android:libvlc-all:3.7.8'
  implementation 'com.google.zxing:core:3.5.4'
 }
