@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 // Новые версии выходят на GitHub. iPhone не может поставить IPA сам, поэтому приложение
-// только сообщает о новой версии и открывает страницу релиза, где лежит файл для GBox.
+// только сообщает о новой версии и открывает страницу релиза, где лежит файл IPA для подписи сертификатом разработчика.
 struct AppRelease: Identifiable, Equatable { let version: String; let notes: String; let page: URL; var id: String { version } }
 
 enum Updater {
