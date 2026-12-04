@@ -801,18 +801,20 @@ struct DownloadRow: View {
     @EnvironmentObject var store: AnimeStore
     @EnvironmentObject var downloads: DownloadCenter
     let d: DownloadItem
+    // Досмотренная серия выглядит как в списке серий: галочка и приглушённый текст вместо пропавшей полосы.
+    var seen: Bool { d.state == .done && store.isDone(d.id) }
     var body: some View {
         HStack(spacing: 12) {
             ZStack {
                 Circle().fill(Night.raised).frame(width: 40, height: 40)
                 switch d.state {
-                case .done: Image(systemName: "play.fill").foregroundStyle(Night.text)
+                case .done: Image(systemName: seen ? "checkmark" : "play.fill").font(.system(size: seen ? 15 : 14, weight: seen ? .bold : .regular)).foregroundStyle(seen ? Night.muted : Night.text)
                 case .failed: Image(systemName: "arrow.clockwise").foregroundStyle(Night.danger)
                 default: ProgressRing(value: d.progress).frame(width: 26, height: 26)
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(d.episodeTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                Text(d.episodeTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(seen ? Night.muted : Night.text)
                 Text(status).font(.system(size: 12)).foregroundStyle(d.state == .failed ? Night.danger : Night.muted).lineLimit(1)
                 if d.state == .done, store.fraction(d.id) > 0, store.fraction(d.id) < 1 { ProgressLine(value: store.fraction(d.id)).frame(maxWidth: 160) }
             }
@@ -821,7 +823,7 @@ struct DownloadRow: View {
     }
     var status: String {
         switch d.state {
-        case .done: return "\(DownloadCenter.label(d.height)) · \(DownloadCenter.size(d.total)) · \(d.translationTitle)"
+        case .done: return (seen ? "Просмотрено · " : "") + "\(DownloadCenter.label(d.height)) · \(DownloadCenter.size(d.total)) · \(d.translationTitle)"
         case .failed: return (d.error ?? "Ошибка") + " · нажмите, чтобы повторить"
         default:
             guard d.total > 0 else { return d.state == .queued ? (d.error ?? "В очереди") : "Подготовка…" }
