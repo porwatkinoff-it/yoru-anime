@@ -261,8 +261,12 @@ function Search(r, alive) {
     try {
       const more = await D.shelf(params(), offset);
       if (g !== gen || !alive()) return;
-      items.push(...more.filter(m => !items.some(i => i.id === m.id))); offset += 24; done = more.length < 24;
-      out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${esc(heading())}</div><div class="grid">${items.map(it => card(it)).join('')}</div>` : `<div class="state"><div><b>${manga ? 'Аниме не нашлось' : 'Ничего не нашлось'}</b>Попробуйте другое название — можно по-русски, по-английски или ромадзи.</div></div>`;
+      // Следующую страницу дописываем в конец сетки: уже показанные карточки и обложки не перерисовываются.
+      const seen = new Set(items.map(i => i.id)), fresh = more.filter(m => !seen.has(m.id) && seen.add(m.id));
+      const grid = offset ? $('.grid', out) : null;
+      items.push(...fresh); offset += 24; done = more.length < 24;
+      if (grid) grid.insertAdjacentHTML('beforeend', fresh.map(it => card(it)).join(''));
+      else out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${esc(heading())}</div><div class="grid">${items.map(it => card(it)).join('')}</div>` : `<div class="state"><div><b>${manga ? 'Аниме не нашлось' : 'Ничего не нашлось'}</b>Попробуйте другое название — можно по-русски, по-английски или ромадзи.</div></div>`;
     } catch (e) { if (g === gen && alive()) { out.innerHTML = errorState(e.message); $('[data-retry]', out).onclick = () => load(true); } }
     finally { if (g === gen) busy = false; }
   }
@@ -271,7 +275,7 @@ function Search(r, alive) {
   page.addEventListener('click', e => { const c = e.target.closest('[data-genre]'); if (!c) return; const id = +c.dataset.genre; r.genre = r.genre === id ? 0 : id; page.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', +x.dataset.genre === r.genre)); if (r.genre) { r.query = ''; input.value = ''; } load(true); });
   bindArrows(page);
   const onScroll = () => { if (!alive()) return main.removeEventListener('scroll', onScroll); if (main.scrollTop + main.clientHeight > main.scrollHeight - 600) load(false); };
-  main.addEventListener('scroll', onScroll);
+  main.addEventListener('scroll', onScroll, { passive: true });
   load(true);
   if (!r.query) setTimeout(() => input.focus(), 50);
 }
@@ -394,6 +398,21 @@ function Account(route, alive) {
   draw();
 }
 
+// Значение, которое нужно вставить на сайте: нажатие копирует его, текст можно выделить и скопировать самому.
+const copy = t => `<code class="copy" data-copy="${esc(t)}" title="Нажмите, чтобы скопировать">${esc(t)}</code>`;
+async function copyText(t) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch {}
+  if (!ok) {
+    // Запасной путь для WebView, где буфер обмена через navigator недоступен.
+    const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(a); a.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    a.remove();
+  }
+  toast(ok ? `Скопировано: ${t}` : 'Не удалось скопировать — выделите текст и нажмите ⌘C / Ctrl+C');
+}
+
 // Шикимори: ключи приложения (один раз) → вход на сайте → оценки, статусы и перенос просмотренного в обе стороны.
 function ShikiPanel(box, alive) {
   if (!Sh.acc.available) return;
@@ -406,13 +425,14 @@ function ShikiPanel(box, alive) {
       box.innerHTML = `<form class="panel" id="shiki-keys"><h2>Шикимори</h2>
         <p>Оценки, статусы и просмотренные серии синхронизируются с вашим списком на Шикимори. Если вы уже вошли в Шикимори на другом устройстве с аккаунтом Yoru, вход придёт сюда сам — достаточно войти в аккаунт Yoru. Иначе один раз создайте приложение на сайте:</p>
         <ol class="steps"><li>Откройте <button type="button" class="link" id="shiki-apps">shikimori.io/oauth/applications</button> и нажмите «Новое приложение».</li>
-        <li>Название — «Yoru», Redirect URI — <code>yoru://shikimori</code>, право — <b>user_rates</b>.</li>
+        <li>Название — ${copy('Yoru')}, Redirect URI — ${copy('yoru://shikimori')}, право — ${copy('user_rates')}. Нажмите, чтобы скопировать.</li>
         <li>Вставьте сюда Client ID и Client Secret.</li></ol>
         <label class="field"><span>Client ID</span><input name="id" autocomplete="off" spellcheck="false" required></label>
         <label class="field"><span>Client Secret</span><input name="secret" type="password" autocomplete="off" spellcheck="false" required></label>
         <p class="error" ${error ? '' : 'hidden'}>${esc(error)}</p>
         <div class="actions"><button class="btn primary" type="submit">Сохранить</button>${a.configured ? '<button class="btn" type="button" id="shiki-cancel">Отмена</button>' : ''}</div></form>`;
       $('#shiki-apps', box).onclick = () => window.yoru.openExternal(Sh.SITE + '/oauth/applications');
+      box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy));
       $('#shiki-cancel', box)?.addEventListener('click', () => { editing = false; error = ''; draw(); });
       $('#shiki-keys', box).onsubmit = async e => {
         e.preventDefault(); const f = e.target, b = $('[type=submit]', f);

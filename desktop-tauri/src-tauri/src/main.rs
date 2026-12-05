@@ -207,6 +207,59 @@ fn fullscreen(win: WebviewWindow, on: Option<bool>) -> bool {
     on.unwrap_or(!now)
 }
 
+// Картинка в картинке: окно становится маленьким плеером поверх всех окон в правом нижнем углу экрана,
+// при выходе возвращаются прежние размер, место и развёрнутость. aspect — пропорции видео (ширина / высота).
+// Размер и место храним в логических точках: окно могло переехать на экран с другим масштабом.
+static PIP_BACK: Mutex<Option<(tauri::LogicalPosition<f64>, tauri::LogicalSize<f64>, bool)>> = Mutex::new(None);
+
+#[tauri::command]
+async fn pip(win: WebviewWindow, on: bool, aspect: Option<f64>) -> bool {
+    use tauri::{LogicalPosition, LogicalSize};
+    let was = PIP_BACK.lock().unwrap().is_some();
+    if on == was { return on; }
+    if on {
+        // Из полноэкранного режима macOS выходит анимацией: ждём её, иначе размер не применится.
+        if win.is_fullscreen().unwrap_or(false) {
+            let _ = win.set_fullscreen(false);
+            for _ in 0..30 {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                if !win.is_fullscreen().unwrap_or(false) { break; }
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        let maximized = win.is_maximized().unwrap_or(false);
+        let (Ok(pos), Ok(size), Ok(k)) = (win.outer_position(), win.inner_size(), win.scale_factor()) else { return false };
+        *PIP_BACK.lock().unwrap() = Some((pos.to_logical(k), size.to_logical(k), maximized));
+        if maximized { let _ = win.unmaximize(); }
+        let a = aspect.filter(|a| a.is_finite()).unwrap_or(16.0 / 9.0).clamp(1.2, 2.4);
+        let (w, h) = (480.0, (480.0 / a).round());
+        let _ = win.set_min_size(Some(LogicalSize::new(240.0, 140.0)));
+        let _ = win.set_size(LogicalSize::new(w, h));
+        if let Ok(Some(m)) = win.current_monitor() {
+            let k = m.scale_factor();
+            let area = m.work_area();
+            let outer = win.outer_size().map(|s| s.to_logical::<f64>(k)).unwrap_or(LogicalSize::new(w, h));
+            let x = (area.position.x as f64 + area.size.width as f64) / k - outer.width - 20.0;
+            let y = (area.position.y as f64 + area.size.height as f64) / k - outer.height - 20.0;
+            let _ = win.set_position(LogicalPosition::new(x, y));
+        }
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_visible_on_all_workspaces(true);
+    } else {
+        let back = PIP_BACK.lock().unwrap().take();
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_visible_on_all_workspaces(false);
+        let _ = win.set_min_size(Some(LogicalSize::new(900.0, 600.0)));
+        if let Some((pos, size, maximized)) = back {
+            let _ = win.set_size(size);
+            let _ = win.set_position(pos);
+            if maximized { let _ = win.maximize(); }
+        }
+        let _ = win.set_focus();
+    }
+    on
+}
+
 // Скачивание серии в «Загрузки/Yoru Anime» (компьютеры без батареи), прогресс в интерфейс не чаще раза в секунду.
 #[tauri::command]
 fn download(app: AppHandle, y: State<'_, Yoru>, url: String, name: String) {
@@ -380,7 +433,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            api, login, logout, signed_in, text, server_speed, open_external, show_file, version, fullscreen, download, save_data,
+            api, login, logout, signed_in, text, server_speed, open_external, show_file, version, fullscreen, pip, download, save_data,
             update::check_update, update::install_update,
             dl::has_battery, dl::dl_list, dl::dl_enqueue, dl::dl_retry, dl::dl_remove, dl::dl_text, dl::dl_space,
             manga::manga_lib, manga::manga_lib_status, manga::manga_lib_login, manga::manga_lib_logout,

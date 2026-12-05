@@ -19,6 +19,7 @@
     openExternal: url => invoke('open_external', { url }),
     version: () => invoke('version'),
     fullscreen: on => invoke('fullscreen', { on: on ?? null }),
+    pip: (on, aspect) => invoke('pip', { on, aspect: aspect || null }),
     download: (url, name) => invoke('download', { url, name }),
     showFile: file => invoke('show_file', { file }),
     checkUpdate: () => wrap(invoke('check_update')),

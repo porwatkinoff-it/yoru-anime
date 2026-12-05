@@ -161,7 +161,7 @@ export function DownloadsView(_r, alive, main) {
         const it = D.item(list[0].series);
         list.sort((a, b) => a.episodeNumber - b.episodeNumber || a.created - b.created);
         const done = list.filter(d => d.state === 'done').length;
-        return `<section class="dl-series"><div class="dl-head"><img src="${esc(it.posterSmall)}" alt=""><div style="min-width:0"><h2>${esc(it.title)}</h2><span>Скачано: ${done} ${plural(done, 'серия', 'серии', 'серий')}${done < list.length ? ` · ещё ${list.length - done} не готово` : ''}</span></div>
+        return `<section class="dl-series"><div class="dl-head"><img src="${esc(it.posterSmall)}" alt="" loading="lazy" decoding="async"><div style="min-width:0"><h2>${esc(it.title)}</h2><span>Скачано: ${done} ${plural(done, 'серия', 'серии', 'серий')}${done < list.length ? ` · ещё ${list.length - done} не готово` : ''}</span></div>
           <button class="btn danger" data-act="remove-series" data-id="${it.id}">Удалить все</button></div>${list.map(row).join('')}</section>`;
       }).join('') : `<div class="state"><div><b>Здесь пока пусто</b>Нажмите ${ico.dl.replace('<svg', '<svg class="inline"')} на серии, чтобы смотреть её без интернета.</div></div>`}
       <div class="panel"><h2>Настройки загрузок</h2>

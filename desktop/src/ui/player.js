@@ -21,6 +21,8 @@ const svg = {
   dl: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
   fs: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   unfs: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+  pip: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><rect class="fill" x="12" y="11.5" width="7" height="5.5" rx="1" fill="currentColor" stroke="none"/></svg>',
+  unpip: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6.5 6.5M20 20l-6.5-6.5"/></svg>',
   next: '<svg class="fill" viewBox="0 0 24 24"><path d="M5 5.5v13a1 1 0 0 0 1.5.86L16 13.7V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v4.3L6.5 4.64A1 1 0 0 0 5 5.5z"/></svg>'
 };
 
@@ -71,6 +73,8 @@ function assTimeline(text) {
 }
 
 let current = null;
+// Следующая серия открывается в том же маленьком окне: новый плеер забирает режим картинки в картинке.
+let keepPip = false, keepPipTimer;
 export function openPlayer(pb, opts) { current?.close(false); current = new Player(pb, opts); }
 
 class Player {
@@ -110,6 +114,7 @@ class Player {
             ${this.pb.subtitles ? `<button class="pbtn" data-a="subs" title="Субтитры">${svg.subs}</button>` : ''}
             <button class="pbtn" data-a="settings" title="Качество и скорость">${svg.gear}</button>
             ${this.saveOffline || this.pb.downloads.length ? `<button class="pbtn" data-a="download" title="Скачать серию">${svg.dl}</button>` : ''}
+            ${window.yoru.pip ? `<button class="pbtn" data-a="pip" title="Картинка в картинке — поверх всех окон (P)">${svg.pip}</button>` : ''}
             <button class="pbtn" data-a="fs" title="Во весь экран (F)">${svg.fs}</button>
           </div>
         </div>
@@ -127,6 +132,7 @@ class Player {
     this.listen();
     this.poke();
     this.media();
+    if (keepPip) { keepPip = false; clearTimeout(keepPipTimer); this.setPipUi(true); }
   }
   // Медиаклавиши, наушники и «Сейчас играет» в системе (macOS, Windows, Linux MPRIS).
   media() {
@@ -308,7 +314,7 @@ class Player {
         close: () => this.close(false), toggle: () => this.toggle(), back: () => this.seek(-10), fwd: () => this.seek(10),
         mute: () => { v.muted = !v.muted; }, skip: () => this.seek(SKIP, true), next: () => this.close(true),
         subs: () => this.subsMenu(b), settings: () => this.settingsMenu(b), download: () => this.downloadMenu(b),
-        fs: () => this.fullscreen(), retry: () => { this.urlIndex = 0; this.load(v.currentTime || this.resumeAt()); }
+        fs: () => this.fullscreen(), pip: () => this.pip(), retry: () => { this.urlIndex = 0; this.load(v.currentTime || this.resumeAt()); }
       })[b.dataset.a]?.();
     });
     // Перемотка по полосе.
@@ -331,11 +337,11 @@ class Player {
         j: () => this.seek(-10), l: () => this.seek(10),
         ArrowUp: () => { v.volume = Math.min(1, v.volume + .1); v.muted = false; this.flash(`Громкость ${Math.round(v.volume * 100)}%`); },
         ArrowDown: () => { v.volume = Math.max(0, v.volume - .1); this.flash(`Громкость ${Math.round(v.volume * 100)}%`); },
-        f: () => this.fullscreen(), m: () => { v.muted = !v.muted; }, s: () => this.seek(SKIP, true),
+        f: () => this.fullscreen(), p: () => this.pip(), m: () => { v.muted = !v.muted; }, s: () => this.seek(SKIP, true),
         n: () => this.nextTitle && this.close(true),
         // OK на пульте: пауза, если фокус не на кнопке плеера (иначе Enter нажал бы карточку под плеером).
         Enter: () => { const f = document.activeElement; if (f && el.contains(f) && f !== el) f.click(); else this.toggle(); },
-        Escape: () => { if (this.menu) this.closeMenu(); else if (this.fs) this.fullscreen(false); else this.close(false); }
+        Escape: () => { if (this.menu) this.closeMenu(); else if (this.fs) this.fullscreen(false); else if (this.inPip) this.pip(false); else this.close(false); }
       }[k];
       if (handled) { e.preventDefault(); e.stopPropagation(); handled(); this.poke(); }
     };
@@ -358,7 +364,28 @@ class Player {
     this.flash(skip ? `Заставка пропущена · ${fmt(v.currentTime)}` : (d > 0 ? '+' : '−') + Math.abs(d) + ' с');
     this.tick();
   }
-  fullscreen(on = !this.fs) { window.yoru.fullscreen(on); }
+  async fullscreen(on = !this.fs) {
+    if (on && this.inPip) await this.pip(false);
+    window.yoru.fullscreen(on);
+  }
+  // Картинка в картинке: окно Yoru становится маленьким плеером поверх остальных окон (src-tauri/src/main.rs, pip).
+  async pip(on = !this.inPip) {
+    if (!window.yoru.pip || this.pipBusy || on === !!this.inPip) return;
+    this.pipBusy = true; this.closeMenu();
+    const v = this.v;
+    try { await window.yoru.pip(on, v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : null); } catch { on = !!this.inPip; }
+    this.pipBusy = false;
+    if (this.closed) { if (on) window.yoru.pip(false).catch(() => {}); return; }
+    this.setPipUi(on);
+  }
+  setPipUi(on) {
+    this.inPip = on;
+    this.el.classList.toggle('pip', on);
+    document.documentElement.classList.toggle('in-pip', on);
+    const b = this.el.querySelector('[data-a=pip]');
+    if (b) { b.innerHTML = on ? svg.unpip : svg.pip; b.title = on ? 'Вернуть окно (P)' : 'Картинка в картинке — поверх всех окон (P)'; }
+    this.pace?.kick(); this.poke();
+  }
   flash(text) {
     const f = this.el.querySelector('.p-flash'); f.textContent = text; f.classList.add('show');
     clearTimeout(this.flashTimer); this.flashTimer = setTimeout(() => f.classList.remove('show'), 1400);
@@ -465,6 +492,12 @@ class Player {
     this.v.pause(); this.v.removeAttribute('src'); this.v.load();
     this.unmedia();
     if (this.fs) window.yoru.fullscreen(false);
+    if (this.inPip && goNext && !this.pipBusy) {
+      // Если следующая серия не откроется, окно всё равно вернётся к обычному размеру.
+      keepPip = true; clearTimeout(keepPipTimer);
+      keepPipTimer = setTimeout(() => { if (keepPip) { keepPip = false; document.documentElement.classList.remove('in-pip'); window.yoru.pip(false).catch(() => {}); } }, 15000);
+    } else if (this.inPip || this.pipBusy) { document.documentElement.classList.remove('in-pip'); window.yoru.pip(false).catch(() => {}); }
+    this.inPip = false;
     this.el.remove();
     if (current === this) current = null;
     this.onClose?.(goNext);
