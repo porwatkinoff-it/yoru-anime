@@ -261,8 +261,12 @@ function Search(r, alive) {
     try {
       const more = await D.shelf(params(), offset);
       if (g !== gen || !alive()) return;
-      items.push(...more.filter(m => !items.some(i => i.id === m.id))); offset += 24; done = more.length < 24;
-      out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${esc(heading())}</div><div class="grid">${items.map(it => card(it)).join('')}</div>` : `<div class="state"><div><b>${manga ? 'Аниме не нашлось' : 'Ничего не нашлось'}</b>Попробуйте другое название — можно по-русски, по-английски или ромадзи.</div></div>`;
+      // Следующую страницу дописываем в конец сетки: уже показанные карточки и обложки не перерисовываются.
+      const seen = new Set(items.map(i => i.id)), fresh = more.filter(m => !seen.has(m.id) && seen.add(m.id));
+      const grid = offset ? $('.grid', out) : null;
+      items.push(...fresh); offset += 24; done = more.length < 24;
+      if (grid) grid.insertAdjacentHTML('beforeend', fresh.map(it => card(it)).join(''));
+      else out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${esc(heading())}</div><div class="grid">${items.map(it => card(it)).join('')}</div>` : `<div class="state"><div><b>${manga ? 'Аниме не нашлось' : 'Ничего не нашлось'}</b>Попробуйте другое название — можно по-русски, по-английски или ромадзи.</div></div>`;
     } catch (e) { if (g === gen && alive()) { out.innerHTML = errorState(e.message); $('[data-retry]', out).onclick = () => load(true); } }
     finally { if (g === gen) busy = false; }
   }
@@ -271,7 +275,7 @@ function Search(r, alive) {
   page.addEventListener('click', e => { const c = e.target.closest('[data-genre]'); if (!c) return; const id = +c.dataset.genre; r.genre = r.genre === id ? 0 : id; page.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', +x.dataset.genre === r.genre)); if (r.genre) { r.query = ''; input.value = ''; } load(true); });
   bindArrows(page);
   const onScroll = () => { if (!alive()) return main.removeEventListener('scroll', onScroll); if (main.scrollTop + main.clientHeight > main.scrollHeight - 600) load(false); };
-  main.addEventListener('scroll', onScroll);
+  main.addEventListener('scroll', onScroll, { passive: true });
   load(true);
   if (!r.query) setTimeout(() => input.focus(), 50);
 }

@@ -216,8 +216,12 @@ export function MangaHome(r, alive, main) {
       const p = await search(r.source, r.query.trim(), pageNo + 1);
       if (g !== gen || !alive()) return;
       pageNo++; more = p.more && p.items.length > 0;
-      items.push(...p.items.filter(m => !items.some(i => mid(i) === mid(m))));
-      out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${r.query.trim() ? 'Результаты' : 'Популярное'}</div><div class="grid">${items.map(m => card(m)).join('')}</div>`
+      // Следующую страницу дописываем в конец сетки, не перерисовывая уже показанные обложки.
+      const seen = new Set(items.map(mid)), fresh = p.items.filter(m => !seen.has(mid(m)) && seen.add(mid(m)));
+      const grid = items.length ? $('.grid', out) : null;
+      items.push(...fresh);
+      if (grid) grid.insertAdjacentHTML('beforeend', fresh.map(m => card(m)).join(''));
+      else out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${r.query.trim() ? 'Результаты' : 'Популярное'}</div><div class="grid">${items.map(m => card(m)).join('')}</div>`
         : `<div class="state"><div><b>Ничего не нашлось</b>Попробуйте другое название или другой источник.</div></div>`;
       if (more && main.scrollHeight <= main.clientHeight + 600) setTimeout(() => load(false), 0);
     } catch (e) { if (g === gen && alive()) { if (!items.length) { out.innerHTML = failed(errText(e)); $('[data-retry]', out).onclick = () => load(true); } else toast(errText(e)); more = !items.length ? more : false; } }
@@ -227,7 +231,7 @@ export function MangaHome(r, alive, main) {
   input.addEventListener('input', () => { r.query = input.value; clearTimeout(t); t = setTimeout(() => load(true), 400); });
   $('#src', page).addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b || b.dataset.src === r.source) return; r.source = b.dataset.src; S.set('m-source', r.source); page.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('on', x === b)); load(true); });
   const onScroll = () => { if (!alive()) return main.removeEventListener('scroll', onScroll); if (main.scrollTop + main.clientHeight > main.scrollHeight - 600) load(false); };
-  main.addEventListener('scroll', onScroll);
+  main.addEventListener('scroll', onScroll, { passive: true });
   load(true);
 }
 
@@ -247,7 +251,7 @@ export function MangaMine(r, alive, main) {
     const busy = progress.size;
     page.innerHTML = tabs + (busy ? `<p class="hint">Скачивается: ${busy} ${plural(busy, 'глава', 'главы', 'глав')}</p>` : '') + (list.length ? list.map(s => {
       const m = keep(s.details.item), n = Object.keys(s.chapters).length;
-      return `<section class="dl-series"><div class="dl-head"><img src="${esc(imgURL(m.cover))}" alt=""><div style="min-width:0"><h2>${esc(m.title)}</h2><span>${n} ${plural(n, 'глава', 'главы', 'глав')} · ${size(s.size)}</span></div>
+      return `<section class="dl-series"><div class="dl-head"><img src="${esc(imgURL(m.cover))}" alt="" loading="lazy" decoding="async"><div style="min-width:0"><h2>${esc(m.title)}</h2><span>${n} ${plural(n, 'глава', 'главы', 'глав')} · ${size(s.size)}</span></div>
         <button class="btn" data-manga="${esc(mid(m))}">Открыть</button><button class="btn" data-del="${esc(mid(m))}">Удалить</button></div></section>`;
     }).join('') : `<div class="state"><div><b>Здесь пока пусто</b>Скачайте главы на странице манги, чтобы читать без интернета.</div></div>`);
   };
