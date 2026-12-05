@@ -1,4 +1,4 @@
-// Yoru для компьютера на Rust (Tauri) с системным WebView. Интерфейс общий с Electron-версией (desktop/src/ui).
+// Yoru для компьютера на Rust (Tauri) с системным WebView. Интерфейс в desktop/src/ui (Electron-версия удалена 05.12.2026).
 // Сеть идёт отсюда: у сайта нет CORS, а токен не попадает в страницу.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

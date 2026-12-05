@@ -1,4 +1,4 @@
-// Интерфейс общий с Electron-версией: копируем desktop/src/ui и подключаем мост к Rust вместо preload.js.
+// Копируем общий интерфейс desktop/src/ui и подключаем мост к Rust.
 import { cpSync, readFileSync, writeFileSync, rmSync, copyFileSync } from 'fs';
 const src = new URL('../desktop/src/ui/', import.meta.url), out = new URL('./dist-ui/', import.meta.url);
 rmSync(out, { recursive: true, force: true });
