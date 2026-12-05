@@ -242,6 +242,21 @@ body.keys .card.kf .t { color: var(--accent); }
 .p-loading .spinner { width: 56px; height: 56px; border-width: 4px; border-color: rgba(255,255,255,.18); border-top-color: var(--accent); background: rgba(0,0,0,.35); }
 .p-flash { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); background: rgba(4,5,8,.85); padding: 9px 16px; border-radius: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .p-flash.show { opacity: 1; }
+/* Картинка в картинке: маленькое окно поверх остальных — только основные кнопки. На Mac верхняя полоса тянет окно (bridge.js). */
+#player.pip .p-top { visibility: hidden; padding: 0; height: 40px; background: none; }
+#player.pip .p-bottom { padding: 30px 10px 8px; }
+#player.pip .p-row { margin-top: 4px; gap: 2px; }
+#player.pip .p-row .time { font-size: 12px; margin: 0 4px; }
+#player.pip .pbtn { height: 32px; min-width: 32px; padding: 0 6px; }
+#player.pip .pbtn svg { width: 19px; height: 19px; }
+#player.pip .pbtn.big svg { width: 23px; height: 23px; }
+#player.pip :is([data-a=mute], .p-volume, [data-a=skip], [data-a=subs], [data-a=settings], [data-a=download], [data-a=fs]) { display: none; }
+#player.pip .pill { right: 10px; bottom: 64px; height: 34px; padding: 0 14px; font-size: 12px; max-width: calc(100% - 20px); }
+#player.pip .pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#player.pip .p-flash { top: 10px; font-size: 12px; padding: 6px 12px; }
+#player.pip .p-loading .spinner { width: 36px; height: 36px; }
+.in-pip #toast { bottom: 12px; font-size: 12px; }
+@media (max-width: 400px) { #player.pip [data-a=back], #player.pip [data-a=fwd] { display: none; } }
 .p-error { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: rgba(0,0,0,.6); pointer-events: auto; }
 .p-error div { max-width: 460px; line-height: 1.5; }
 .menu { position: absolute; bottom: 74px; min-width: 200px; background: rgba(19, 30, 47, .97); border: 1px solid var(--stroke); border-radius: 14px; padding: 6px; z-index: 3; pointer-events: auto; box-shadow: 0 18px 50px rgba(0,0,0,.5); max-height: 60vh; overflow: auto; }
@@ -373,6 +388,10 @@ svg.inline { width: 16px; height: 16px; vertical-align: -3px; }
 .shiki-ok { color: #9fd8a8 !important; }
 .panel .steps { color: var(--muted); margin: 0 0 16px; padding-left: 20px; line-height: 1.6; }
 .panel code { background: var(--raised); padding: 1px 6px; border-radius: 6px; color: var(--text); }
+/* Текст в настройках можно выделить и скопировать; значения для сайтов копируются по нажатию. */
+.panel p, .panel .steps, .panel code, .kv b { user-select: text; -webkit-user-select: text; }
+.panel code.copy { cursor: pointer; border: 1px solid var(--stroke); transition: border-color .15s, background .15s; }
+.panel code.copy:hover { border-color: var(--accent); background: #1a2840; }
 .shiki-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
 .shiki-row { display: flex; gap: 12px; align-items: center; background: var(--surface); border-radius: 12px; padding: 8px; text-align: left; }
 .shiki-row:hover { background: #1f2e45; }

@@ -394,6 +394,21 @@ function Account(route, alive) {
   draw();
 }
 
+// Значение, которое нужно вставить на сайте: нажатие копирует его, текст можно выделить и скопировать самому.
+const copy = t => `<code class="copy" data-copy="${esc(t)}" title="Нажмите, чтобы скопировать">${esc(t)}</code>`;
+async function copyText(t) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch {}
+  if (!ok) {
+    // Запасной путь для WebView, где буфер обмена через navigator недоступен.
+    const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(a); a.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    a.remove();
+  }
+  toast(ok ? `Скопировано: ${t}` : 'Не удалось скопировать — выделите текст и нажмите ⌘C / Ctrl+C');
+}
+
 // Шикимори: ключи приложения (один раз) → вход на сайте → оценки, статусы и перенос просмотренного в обе стороны.
 function ShikiPanel(box, alive) {
   if (!Sh.acc.available) return;
@@ -406,13 +421,14 @@ function ShikiPanel(box, alive) {
       box.innerHTML = `<form class="panel" id="shiki-keys"><h2>Шикимори</h2>
         <p>Оценки, статусы и просмотренные серии синхронизируются с вашим списком на Шикимори. Если вы уже вошли в Шикимори на другом устройстве с аккаунтом Yoru, вход придёт сюда сам — достаточно войти в аккаунт Yoru. Иначе один раз создайте приложение на сайте:</p>
         <ol class="steps"><li>Откройте <button type="button" class="link" id="shiki-apps">shikimori.io/oauth/applications</button> и нажмите «Новое приложение».</li>
-        <li>Название — «Yoru», Redirect URI — <code>yoru://shikimori</code>, право — <b>user_rates</b>.</li>
+        <li>Название — ${copy('Yoru')}, Redirect URI — ${copy('yoru://shikimori')}, право — ${copy('user_rates')}. Нажмите, чтобы скопировать.</li>
         <li>Вставьте сюда Client ID и Client Secret.</li></ol>
         <label class="field"><span>Client ID</span><input name="id" autocomplete="off" spellcheck="false" required></label>
         <label class="field"><span>Client Secret</span><input name="secret" type="password" autocomplete="off" spellcheck="false" required></label>
         <p class="error" ${error ? '' : 'hidden'}>${esc(error)}</p>
         <div class="actions"><button class="btn primary" type="submit">Сохранить</button>${a.configured ? '<button class="btn" type="button" id="shiki-cancel">Отмена</button>' : ''}</div></form>`;
       $('#shiki-apps', box).onclick = () => window.yoru.openExternal(Sh.SITE + '/oauth/applications');
+      box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy));
       $('#shiki-cancel', box)?.addEventListener('click', () => { editing = false; error = ''; draw(); });
       $('#shiki-keys', box).onsubmit = async e => {
         e.preventDefault(); const f = e.target, b = $('[type=submit]', f);
