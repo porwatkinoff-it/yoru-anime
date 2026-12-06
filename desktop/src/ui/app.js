@@ -490,7 +490,7 @@ function Detail(r, alive) {
     const reg = data ? data.regular : new Set();
     const resume = data ? D.resumeEpisode(it, eps) : null;
     const started = D.lastEpisode(it) !== 0;
-    const regCount = eps.filter(e => reg.has(e.id)).length;
+    const regEps = eps.filter(e => reg.has(e.id) && !e.trailer), regCount = eps.filter(e => reg.has(e.id)).length;
     const current = D.lastEpisode(it);
     const trSig = D.rememberedTranslation(it);
     const epHTML = e => {
@@ -506,6 +506,7 @@ function Detail(r, alive) {
       <div class="genres">${full.genres.map(g => `<span>${esc(g.title)}</span>`).join('')}</div>
       <div class="actions">${data ? (resume ? `<button class="btn primary" id="play">${icon.play}${started ? 'Продолжить · ' + esc(resume.title) : 'Смотреть · ' + esc(resume.title)}</button>` : '') : `<button class="btn primary" disabled>${icon.play}Загрузка…</button>`}
       <button class="btn icon ${fav ? 'on' : ''}" id="fav" title="${fav ? 'Убрать из избранного' : 'В избранное'}">${icon.heart}</button>
+      ${data && O.isEnabled() && regEps.length ? `<button class="btn" id="dl-all" title="Скачать серии, чтобы смотреть без интернета">${O.allLabel(it, regEps)}</button>` : ''}
       <button class="btn" id="shiki" title="Открыть страницу на Шикимори">${icon.globe}Шикимори</button></div>
       <div id="shiki-rate"></div>
       ${trSig && data && (resume || eps[0]) ? `<div class="tr-line" title="Серии включаются с этим переводом. Правый щелчок по серии — выбрать другой.">Перевод: <b>${esc(D.translationLabel(trSig))}</b><button class="link" id="tr-change">Сменить</button></div>` : ''}</div></div></div>
@@ -520,6 +521,7 @@ function Detail(r, alive) {
     $('#play', page)?.addEventListener('click', () => play(resume, true));
     $('#shiki', page).onclick = e => { const b = e.currentTarget; b.classList.add('busy'); setTimeout(() => b.classList.remove('busy'), 1500); window.yoru.openExternal(Sh.url(full.malId ? full : it)); };
     $('#tr-change', page)?.addEventListener('click', () => play(resume || eps[0], false));
+    $('#dl-all', page)?.addEventListener('click', () => O.downloadAll(it, regEps));
     paintRate();
     $('[data-retry]', page)?.addEventListener('click', () => { r.error = null; draw(); load(); });
   };
@@ -537,6 +539,13 @@ function Detail(r, alive) {
     e.preventDefault(); play(data.episodes.find(x => x.id === +b.dataset.ep), false);
   });
   const play = (ep, quick) => startEpisode(it, data, ep, quick, () => { if (alive()) draw(); });
+  // Подпись «Скачать все» следит за очередью; прогресс приходит каждую секунду, поэтому меняем только её.
+  const offDl = O.onChange(() => {
+    if (!alive()) return offDl();
+    const b = $('#dl-all', page); if (!b || !data) return;
+    const h = O.allLabel(it, data.episodes.filter(e => data.regular.has(e.id) && !e.trailer));
+    if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
+  });
   // Моя оценка и статус на Шикимори (id MyAnimeList есть только в полной карточке).
   const watchedCount = () => data ? Math.max(0, ...data.episodes.filter(e => data.regular.has(e.id) && D.isDone(e.id)).map(e => e.number)) : 0;
   const paintRate = () => {
@@ -677,17 +686,6 @@ function showUpdate() {
   });
 }
 $('#update-chip').addEventListener('click', showUpdate);
-
-// ---------- Загрузки серий ----------
-const downloads = new Map();
-window.yoru.onDownloadProgress(p => {
-  const box = $('#downloads');
-  if (p.state) {
-    downloads.delete(p.id);
-    if (p.state === 'completed') toast(`Скачано: ${p.name}`); else if (p.state !== 'cancelled') toast(`Не удалось скачать ${p.name}`);
-  } else downloads.set(p.id, p);
-  box.innerHTML = [...downloads.values()].map(d => `<div class="dl"><b>${esc(d.name)}</b><div class="bar"><i style="width:${d.total ? d.received / d.total * 100 : 0}%"></i></div></div>`).join('');
-});
 
 // ---------- Запуск ----------
 document.documentElement.classList.add('platform-' + window.yoru.platform);

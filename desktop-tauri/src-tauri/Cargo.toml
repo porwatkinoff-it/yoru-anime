@@ -1,6 +1,6 @@
 [package]
 name = "yoru-anime"
-version = "2.3.5"
+version = "2.3.6"
 edition = "2021"
 
 [build-dependencies]
@@ -26,7 +26,7 @@ qrcode = { version = "0.14.1", default-features = false }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Power", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }
 aes-gcm = "0.10"
 
 [target.'cfg(target_os = "linux")'.dependencies]
