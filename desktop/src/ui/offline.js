@@ -1,8 +1,8 @@
-// «Загрузки»: серии без интернета на ноутбуках. Файлы качает основной процесс (src/downloads.js),
-// здесь — вкладка, значки на сериях, настройки и запуск скачанной серии в обычном плеере.
+// «Загрузки»: серии без интернета на любом компьютере, как на телефоне. Файлы качает основной процесс (dl.rs),
+// здесь — вкладка, значки на сериях, «Скачать все», настройки и запуск скачанной серии в обычном плеере.
 import * as D from './data.js';
 import { openPlayer } from './player.js';
-import { esc, toast, plural, chooseTranslation } from './app.js';
+import { esc, toast, plural, chooseTranslation, modal } from './app.js';
 import * as Sv from './servers.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -27,7 +27,7 @@ const ico = {
 };
 
 export async function init() {
-  enabled = await window.yoru.hasBattery();
+  enabled = !!window.yoru.dl;
   if (!enabled) return;
   $('#nav-downloads').hidden = false;
   items = await window.yoru.dl.list();
@@ -80,16 +80,70 @@ export async function episodeClick(it, ep) {
   if (!list.length) return toast('Для этой серии пока нет переводов');
   chooseTranslation(ep, list, D.rememberedTranslation(it), t => download(it, ep, t));
 }
+const enqueue = (it, ep, t) => window.yoru.dl.enqueue({
+  id: ep.id, seriesId: it.id, series: it.raw, episodeTitle: ep.title, episodeNumber: ep.number,
+  translationId: t.id, translationTitle: t.name || t.group, translationKind: t.kind, translationSignature: t.signature, quality: quality(),
+  server: Sv.auto() ? Sv.best() || '' : ''
+});
 export async function download(it, ep, t) {
-  const r = await window.yoru.dl.enqueue({
-    id: ep.id, seriesId: it.id, series: it.raw, episodeTitle: ep.title, episodeNumber: ep.number,
-    translationId: t.id, translationTitle: t.name || t.group, translationKind: t.kind, translationSignature: t.signature, quality: quality(),
-    server: Sv.auto() ? Sv.best() || '' : ''
-  });
+  const r = await enqueue(it, ep, t);
   if (r.error) return toast(r.error);
   // Перевод запоминаем, но аниме не считаем начатым — как на телефоне.
   D.S.set('tr-' + it.id, t.signature);
   toast(r.data.state === 'done' ? 'Эта серия уже скачана' : `«${ep.title}» скачивается — без интернета она будет во вкладке «Загрузки»`);
+}
+
+// ---------- «Скачать все» на странице аниме ----------
+// Как на телефоне: перевод выбирается один раз (запомненный — сразу), остальные серии встают в очередь
+// тем же переводом. У каждой серии свои id переводов, поэтому ищем ту же команду, иначе тот же тип.
+const adding = new Map();   // id аниме → { done, total }, пока серии ставятся в очередь
+export function allLabel(it, eps) {
+  const a = adding.get(it.id);
+  if (a) return `${ico.dl}В очередь: ${a.done} из ${a.total}…`;
+  const n = eps.filter(e => find(e.id)?.state === 'done').length;
+  return (n === eps.length ? ico.ok : ico.dl) + (!n ? 'Скачать все' : n === eps.length ? 'Все скачаны' : `Скачано ${n} из ${eps.length}`);
+}
+export async function downloadAll(it, eps) {
+  if (adding.has(it.id)) return toast('Серии уже ставятся в очередь');
+  // Не скачавшиеся раньше — заново.
+  const failed = eps.map(e => find(e.id)).filter(d => d?.state === 'failed');
+  failed.forEach(d => window.yoru.dl.retry(d.id));
+  const left = eps.filter(e => !find(e.id));
+  if (!left.length) return toast(failed.length ? `Повторяю: ${failed.length} ${plural(failed.length, 'серия', 'серии', 'серий')}` : eps.every(e => find(e.id)?.state === 'done') ? 'Все серии уже скачаны — они во вкладке «Загрузки»' : 'Серии уже скачиваются — смотрите вкладку «Загрузки»');
+  if (!(await window.yoru.signedIn())) return toast('Войдите в аккаунт Anime 365, чтобы скачивать');
+  const unwatched = left.filter(e => !D.isDone(e.id));
+  const pick = list => new Promise(ok => {
+    // Просмотренные среди нескачанных есть — спрашиваем, качать ли их тоже.
+    if (!unwatched.length || unwatched.length === list.length) return ok(list);
+    const md = modal(`<h3>Скачать серии</h3><p class="hint">Скачанные серии смотрятся без интернета. Они хранятся в папке приложения.</p>
+      <button class="tr" data-n="unwatched"><span class="name">Непросмотренные</span><span class="tag">${unwatched.length}</span></button>
+      <button class="tr" data-n="all"><span class="name">Все нескачанные</span><span class="tag">${list.length}</span></button>`);
+    md.el.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; md.close(); ok(b.dataset.n === 'all' ? list : unwatched); });
+  });
+  const todo = await pick(left);
+  let list;
+  try { list = await D.translations(todo[0], it); } catch (e) { return toast(e.message); }
+  if (!list.length) return toast('Для этой серии пока нет переводов');
+  const remembered = D.rememberedTranslation(it), known = list.find(t => t.signature === remembered);
+  if (known) queueAll(it, todo, known);
+  else chooseTranslation({ title: 'Скачать все серии' }, list, remembered, t => queueAll(it, todo, t));
+}
+async function queueAll(it, eps, t) {
+  D.S.set('tr-' + it.id, t.signature);
+  const a = { done: 0, total: eps.length };
+  adding.set(it.id, a); paint();
+  let ok = 0, missed = 0, error = '';
+  for (const ep of eps) {
+    let tr = ep === eps[0] ? t : null;
+    if (!tr) {
+      try { const ts = await D.translations(ep, it); tr = ts.find(x => x.signature === t.signature) || ts.find(x => x.kind === t.kind); } catch {}
+    }
+    if (tr) { const r = await enqueue(it, ep, tr); if (r.error) error = r.error; else ok++; } else missed++;
+    a.done++; paint();
+  }
+  adding.delete(it.id); paint();
+  if (!ok && error) return toast(error);
+  toast(`В очереди: ${ok} ${plural(ok, 'серия', 'серии', 'серий')}${missed ? ` · ${missed} без этого перевода` : ''} — смотрите вкладку «Загрузки»`);
 }
 
 // Просмотренные удаляются сами, если включено в настройках.

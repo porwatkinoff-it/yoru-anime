@@ -8,7 +8,7 @@ use std::{
     future::Future,
     io::{self, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{http, AppHandle, Emitter, Manager};
@@ -18,7 +18,6 @@ pub struct Dl {
     dir: PathBuf,
     items: Mutex<Vec<Value>>,
     active: Mutex<Option<(i64, Arc<Notify>)>>,
-    battery: OnceLock<bool>,
 }
 
 fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
@@ -32,7 +31,7 @@ impl Dl {
         let mut items: Vec<Value> = fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         // После перезапуска незаконченные снова встают в очередь.
         for d in items.iter_mut().filter(|d| d["state"] == "running") { d["state"] = "queued".into(); }
-        Dl { dir, items: Mutex::new(items), active: Mutex::new(None), battery: OnceLock::new() }
+        Dl { dir, items: Mutex::new(items), active: Mutex::new(None) }
     }
     fn file(&self, name: &str) -> PathBuf { self.dir.join(Path::new(name).file_name().unwrap_or_default()) }
     fn get(&self, id: i64) -> Option<Value> { self.items.lock().unwrap().iter().find(|d| key(&d["id"]) == id).cloned() }
@@ -55,23 +54,7 @@ fn publish(app: &AppHandle) {
 }
 fn changed(app: &AppHandle) { app.state::<Dl>().save(); publish(app); }
 
-// ---------- Батарея ----------
-fn battery() -> bool {
-    #[cfg(target_os = "macos")]
-    { std::process::Command::new("/usr/bin/pmset").args(["-g", "batt"]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("InternalBattery")) }
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-        let mut s: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
-        // 128 — батареи нет, 255 — неизвестно.
-        unsafe { GetSystemPowerStatus(&mut s) != 0 && s.BatteryFlag != 128 && s.BatteryFlag != 255 }
-    }
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        fs::read_dir("/sys/class/power_supply").map(|r| r.flatten().any(|e| fs::read_to_string(e.path().join("type")).is_ok_and(|t| t.trim() == "Battery"))).unwrap_or(false)
-    }
-}
-
+// ---------- Место на диске ----------
 fn free_space(p: &Path) -> u64 {
     #[cfg(unix)]
     {
@@ -103,6 +86,8 @@ impl E {
             _ => "Загрузка прервалась".into(),
         }
     }
+    // Обрыв сети, устаревшая ссылка или сбой сервера проходят сами: такие загрузки повторяем.
+    fn retry(&self) -> bool { matches!(self, E::Net | E::Other | E::BadSubs | E::Status(403 | 404 | 410 | 429 | 500..=599)) }
 }
 fn io_err(e: io::Error) -> E {
     if e.kind() == io::ErrorKind::StorageFull || matches!(e.raw_os_error(), Some(28) | Some(112)) { E::NoSpace } else { E::Other }
@@ -206,7 +191,17 @@ async fn run(app: AppHandle, id: i64, c: Arc<Notify>) {
     let dl = app.state::<Dl>();
     dl.update(id, |d| { d["state"] = "running".into(); d["error"] = "".into(); });
     changed(&app);
-    if let Err(e) = fetch(&app, id, &c).await {
+    // Как системный загрузчик на телефоне: при сбое ещё три попытки, каждая с новой ссылкой
+    // и с того же места (.part остаётся). Ошибку показываем, только если не помогли и они.
+    let mut result = fetch(&app, id, &c).await;
+    for wait in [5, 20, 60] {
+        if !result.as_ref().err().is_some_and(E::retry) { break; }
+        result = match cancellable(&c, tokio::time::sleep(Duration::from_secs(wait))).await {
+            Ok(()) if dl.get(id).is_some() => fetch(&app, id, &c).await,
+            _ => Err(E::Aborted),
+        };
+    }
+    if let Err(e) = result {
         let aborted = matches!(e, E::Aborted);
         let exists = dl.update(id, |d| { if aborted { d["state"] = "queued".into() } else { d["state"] = "failed".into(); d["error"] = e.message().into(); } });
         if !exists {
@@ -244,9 +239,6 @@ fn remove(app: &AppHandle, ids: &[i64]) {
 }
 
 // ---------- Команды для интерфейса ----------
-#[tauri::command]
-pub async fn has_battery(app: AppHandle) -> bool { *app.state::<Dl>().battery.get_or_init(battery) }
-
 #[tauri::command]
 pub async fn dl_list(app: AppHandle) -> Vec<Value> { app.state::<Dl>().items.lock().unwrap().clone() }
 

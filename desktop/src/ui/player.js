@@ -113,7 +113,7 @@ class Player {
             ${this.nextTitle ? `<button class="pbtn" data-a="next" title="Следующая серия (N)">${svg.next}</button>` : ''}
             ${this.pb.subtitles ? `<button class="pbtn" data-a="subs" title="Субтитры">${svg.subs}</button>` : ''}
             <button class="pbtn" data-a="settings" title="Качество и скорость">${svg.gear}</button>
-            ${this.saveOffline || this.pb.downloads.length ? `<button class="pbtn" data-a="download" title="Скачать серию">${svg.dl}</button>` : ''}
+            ${this.saveOffline ? `<button class="pbtn" data-a="download" title="Скачать серию">${svg.dl}</button>` : ''}
             ${window.yoru.pip ? `<button class="pbtn" data-a="pip" title="Картинка в картинке — поверх всех окон (P)">${svg.pip}</button>` : ''}
             <button class="pbtn" data-a="fs" title="Во весь экран (F)">${svg.fs}</button>
           </div>
@@ -470,15 +470,8 @@ class Player {
     });
   }
   downloadMenu(anchor) {
-    // На ноутбуке — в «Загрузки» приложения; на остальных компьютерах — файлом в папку.
-    if (this.saveOffline) { this.saveOffline(); return; }
-    this.openMenu(anchor, `<div class="mh">Скачать серию</div>${this.pb.downloads.map((d, i) => `<button data-i="${i}">${d.height ? d.height + 'p' : 'Видео'}</button>`).join('')}`, b => {
-      const d = this.pb.downloads[+b.dataset.i];
-      const name = `${this.pb.title} — ${this.pb.episodeTitle} (${d.height}p).mp4`.replace(/[\\/:*?"<>|]/g, ' ');
-      window.yoru.download(d.url, name);
-      this.flash('Скачивание началось — в папку «Загрузки/Yoru Anime»');
-      this.closeMenu();
-    });
+    // Серия встаёт в очередь вкладки «Загрузки», как на телефоне.
+    this.saveOffline?.();
   }
 
   close(goNext) {

@@ -260,38 +260,6 @@ async fn pip(win: WebviewWindow, on: bool, aspect: Option<f64>) -> bool {
     on
 }
 
-// Скачивание серии в «Загрузки/Yoru Anime» (компьютеры без батареи), прогресс в интерфейс не чаще раза в секунду.
-#[tauri::command]
-fn download(app: AppHandle, y: State<'_, Yoru>, url: String, name: String) {
-    let http = y.http.clone();
-    let clean: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect();
-    let Ok(dir) = app.path().download_dir().map(|d| d.join("Yoru Anime")) else { return };
-    let file = dir.join(clean.trim());
-    let fname = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    tauri::async_runtime::spawn(async move {
-        let send = |v: Value| { let _ = app.emit("downloadProgress", v); };
-        let result: Result<(), String> = async {
-            fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let mut res = http.get(&url).send().await.map_err(|e| e.to_string())?;
-            if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
-            let total = res.content_length().unwrap_or(0);
-            let mut out = std::io::BufWriter::with_capacity(1 << 20, fs::File::create(&file).map_err(|e| e.to_string())?);
-            let (mut got, mut last) = (0u64, Instant::now());
-            while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
-                out.write_all(&chunk).map_err(|e| e.to_string())?;
-                got += chunk.len() as u64;
-                if last.elapsed() >= Duration::from_secs(1) {
-                    last = Instant::now();
-                    send(json!({ "id": url, "name": fname, "received": got, "total": total }));
-                }
-            }
-            out.flush().map_err(|e| e.to_string())
-        }.await;
-        let state = if result.is_ok() { "completed" } else { "interrupted" };
-        send(json!({ "id": url, "name": fname, "state": state, "file": file.to_string_lossy() }));
-    });
-}
-
 // ---------- Прогресс и настройки ----------
 // Интерфейс хранит их в localStorage и копирует в yoru-data.json (как 2.0.15). При первом запуске после
 // Electron-версии этот файл переносится в localStorage до загрузки интерфейса, один раз.
@@ -433,9 +401,9 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            api, login, logout, signed_in, text, server_speed, open_external, show_file, version, fullscreen, pip, download, save_data,
+            api, login, logout, signed_in, text, server_speed, open_external, show_file, version, fullscreen, pip, save_data,
             update::check_update, update::install_update,
-            dl::has_battery, dl::dl_list, dl::dl_enqueue, dl::dl_retry, dl::dl_remove, dl::dl_text, dl::dl_space,
+            dl::dl_list, dl::dl_enqueue, dl::dl_retry, dl::dl_remove, dl::dl_text, dl::dl_space,
             manga::manga_lib, manga::manga_lib_status, manga::manga_lib_login, manga::manga_lib_logout,
             manga::comx, manga::comx_status, manga::comx_login, manga::comx_logout,
             manga::manga_save, manga::manga_cancel, manga::manga_saved, manga::manga_delete,
