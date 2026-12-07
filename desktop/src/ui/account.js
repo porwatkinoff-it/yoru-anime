@@ -297,7 +297,7 @@ function signIn() {
 }
 
 function register() {
-  form('Новый аккаунт', 'Почта нужна, чтобы восстановить пароль. Код приглашения выдаёт владелец сервера.',
+  const m = form('Новый аккаунт', 'Почта нужна, чтобы восстановить пароль. Код приглашения выдаёт владелец сервера.',
     [['login', 'Логин', 'text', 'username'], ['email', 'Почта', 'email', 'email'], ['invite', 'Код приглашения'], ['password', 'Пароль (от 8 символов)', 'password', 'new-password'], ['again', 'Повторите пароль', 'password', 'new-password']], 'Создать', async v => {
       if (!v.login.trim()) return 'Введите логин';
       if (v.password.length < 8) return 'Пароль — не короче 8 символов';
@@ -305,7 +305,14 @@ function register() {
       const r = await A().register(v.login.trim(), v.email.trim(), v.invite.trim(), nfc(v.password));
       if (r.error) return r.error;
       afterSignIn(r.data?.mailed ? `Аккаунт создан. Мы отправили код на ${v.email.trim()}` : 'Аккаунт создан');
-    });
+    }, '<button class="btn" type="button" data-a="bot" hidden>Получить код в Telegram</button>');
+  // Кнопка появляется, только если сервер назвал своего бота.
+  A().info?.().then(r => {
+    const bot = r.data?.bot, b = $('[data-a=bot]', m.el);
+    if (!b || typeof bot !== 'string' || !/^[A-Za-z0-9_]{5,32}$/.test(bot)) return;
+    b.onclick = () => window.yoru.openExternal('https://t.me/' + bot);
+    b.hidden = false;
+  });
 }
 
 function forgot(login = '') {

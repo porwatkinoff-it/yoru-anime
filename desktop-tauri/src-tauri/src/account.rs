@@ -546,6 +546,12 @@ pub async fn account_qr_cancel(a: State<'_, Account>, id: String) -> Result<(), 
     Ok(())
 }
 
+// Что сервер показывает до входа: имя Telegram-бота, который выдаёт коды приглашения.
+#[tauri::command]
+pub async fn account_info(a: State<'_, Account>) -> R {
+    a.call("/v1/info", json!({}), false).await
+}
+
 #[tauri::command]
 pub async fn account_forgot(a: State<'_, Account>, login: String) -> R {
     let j = a.call("/v1/forgot", json!({ "login": login.trim() }), false).await?;

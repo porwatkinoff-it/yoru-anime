@@ -67,6 +67,7 @@
       qrPoll: id => wrap(invoke('account_qr_poll', { id })),
       qrCancel: id => invoke('account_qr_cancel', { id }).catch(() => {}),
       forgot: login => wrap(invoke('account_forgot', { login })),
+      info: () => wrap(invoke('account_info')),
       reset: (login, code, password) => wrap(invoke('account_reset', { login, code, password })),
       me: () => wrap(invoke('account_me')),
       verifyEmail: code => wrap(invoke('account_verify_email', { code })),

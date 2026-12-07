@@ -195,6 +195,13 @@ struct YoruLoginCode {
         }
         _ = try await call("/v1/qr/approve", ["id": code.id, "sealedKey": sealed])
     }
+    // Имя Telegram-бота, который выдаёт коды приглашения; nil — сервер его не назвал.
+    func inviteBot() async -> String? {
+        guard let b = (try? await call("/v1/info", auth: false))?["bot"] as? String,
+              b.range(of: "^[A-Za-z0-9_]{5,32}$", options: .regularExpression) != nil else { return nil }
+        return b
+    }
+
     func forgot(_ who: String) async throws -> String {
         let j = try await call("/v1/forgot", ["login": who], auth: false)
         return j["note"] as? String ?? "Если у аккаунта подтверждена почта, на неё отправлен код."
@@ -575,6 +582,8 @@ struct YoruAccountView: View {
     @State var changing = false
     @State var confirmAll = false
     @State private var scanLogin = false
+    @State private var inviteBot: String?
+    @Environment(\.openURL) private var openURL
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -587,6 +596,7 @@ struct YoruAccountView: View {
         .background(NightBackground()).presentationDetents([.large])
         .sheet(isPresented: $scanLogin) { YoruQRApprovalView(account: account) }
         .task { if account.logged { await account.refreshMe() } }
+        .task(id: mode) { if mode == .register && inviteBot == nil { inviteBot = await account.inviteBot() } }
     }
 
     // MARK: без входа
@@ -601,6 +611,9 @@ struct YoruAccountView: View {
         if mode == .register {
             field("Почта для восстановления пароля", text: $email, content: .emailAddress, keyboard: .emailAddress)
             field("Код приглашения", text: $invite, content: .oneTimeCode)
+            if let bot = inviteBot, let url = URL(string: "https://t.me/" + bot) {
+                Button("Получить код в Telegram") { openURL(url) }.buttonStyle(PillStyle())
+            }
         }
         if mode == .reset { field("Код из письма", text: $code, content: .oneTimeCode, keyboard: .numberPad) }
         if mode != .forgot {

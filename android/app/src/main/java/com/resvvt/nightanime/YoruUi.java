@@ -55,6 +55,11 @@ final class YoruUi {
     new Field[]{f("Логин",TEXT_IN),f("Почта",EMAIL_IN),f("Код приглашения",TEXT_IN),f("Пароль (от 8 символов)",PASS_IN),f("Повторите пароль",PASS_IN)},v->{
      if(v[0].isEmpty())throw new Yoru.Fail("Введите логин");check(v[3],v[4]);Yoru.register(a,v[0],v[1],v[2],v[3]);return null;})));
    p.addView(r);a.gap(p,8);
+   // Кнопка бота с кодами приглашения — если сервер его назвал; на ТВ браузера нет.
+   if(!a.tv){String[] bot={null};
+    Button tg=a.pill("Получить код в Telegram",false,()->{String u="https://t.me/"+bot[0];try{a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(u)));}catch(Exception e){a.alert(u);}});
+    View g=new View(a);tg.setVisibility(View.GONE);g.setVisibility(View.GONE);p.addView(tg);p.addView(g,new LinearLayout.LayoutParams(1,a.dp(8)));
+    a.io.execute(()->{String b=Yoru.inviteBot(a);if(b!=null)a.runOnUiThread(()->{if(gen!=a.generation)return;bot[0]=b;tg.setVisibility(View.VISIBLE);g.setVisibility(View.VISIBLE);});});}
    p.addView(a.pill("Войти по QR-коду",false,()->new QRLogin(a).show()));
    a.gap(p,8);
    LinearLayout r2=a.row();
