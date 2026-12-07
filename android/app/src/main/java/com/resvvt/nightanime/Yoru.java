@@ -177,6 +177,8 @@ final class Yoru {
  static void cancelQr(Context c,LoginCode code){
   if(code.server.equals(main(c)))try{call(c,"/v1/qr/cancel",code.request(),false);}catch(Exception ignored){}
  }
+ // Имя Telegram-бота, который выдаёт коды приглашения; null — сервер его не назвал.
+ static String inviteBot(Context c){try{String b=call(c,"/v1/info",new JSONObject(),false).optString("bot","");return b.matches("[A-Za-z0-9_]{5,32}")?b:null;}catch(Exception e){return null;}}
  static String forgot(Context c,String who)throws Exception{return call(c,"/v1/forgot",new JSONObject().put("login",who),false).optString("note","Если у аккаунта подтверждена почта, на неё отправлен код.");}
  // Новый пароль по коду из письма. Входы в сервисы были зашифрованы старым паролем — их придётся повторить.
  static void reset(Context c,String who,String code,String password)throws Exception{
