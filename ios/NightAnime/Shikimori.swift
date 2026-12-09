@@ -409,17 +409,20 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         var pushed = d.dictionary(forKey: "shiki-pushed") as? [String: String] ?? [:]
         defer { d.set(pushed, forKey: "shiki-pushed") }
         var sent = 0
-        for item in store.history.prefix(60) where item.malId > 0 {
-            let r = rates[item.malId]
-            let stamp = "\(d.object(forKey: "stamp-\(item.id)") ?? "")|\(r?.status ?? ""):\(r?.episodes ?? 0)"
+        for item in store.history.prefix(60) {
+            let r = item.malId > 0 ? rates[item.malId] : nil
+            // last- приходит синхронизацией: серии, досмотренные на ТВ или другом устройстве без входа в Шикимори, тоже отправятся.
+            let last = store.lastEpisode(item)
+            let stamp = "\(d.object(forKey: "stamp-\(item.id)") ?? "")|\(last):\(store.isDone(last))|\(r?.status ?? ""):\(r?.episodes ?? 0)"
             if !all && pushed["\(item.id)"] == stamp { continue }
             pushed["\(item.id)"] = stamp
             if let s = r?.status, s == "completed" || s == "rewatching" { continue }
             guard let (full, episodes) = try? await store.details(item) else { pushed["\(item.id)"] = nil; continue }
             let regular = Episode.regular(episodes)
             let done = episodes.filter { regular.contains($0.id) && store.isDone($0.id) }.map { Int($0.number) }.max() ?? 0
-            let started = store.lastEpisode(item) != 0
-            let old = rates[item.malId]
+            let started = last != 0
+            guard full.malId > 0 else { continue }
+            let old = rates[full.malId]
             if done > 0 && (done > (old?.episodes ?? 0) || old == nil || old?.status == "planned") {
                 await episodeDone(full, number: done); sent += 1
             } else if done == 0, started, old == nil || old?.status == "planned" {

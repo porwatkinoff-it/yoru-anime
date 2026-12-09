@@ -254,7 +254,8 @@ async function importLocal(all) {
   try {
     for (const h of D.history().slice(0, 60)) {
       const r0 = acc.rates[h.malId];
-      const stamp = `${S.get('stamp-' + h.id, '')}|${r0?.status || ''}:${r0?.episodes || 0}`;
+      // last- приходит синхронизацией: серии, досмотренные на ТВ или телефоне без входа в Шикимори, тоже отправятся.
+      const stamp = `${S.get('stamp-' + h.id, '')}|${D.lastEpisode(h)}:${D.isDone(D.lastEpisode(h))}|${r0?.status || ''}:${r0?.episodes || 0}`;
       if (!all && pushed[h.id] === stamp) continue;
       pushed[h.id] = stamp;
       if (r0 && (r0.status === 'completed' || r0.status === 'rewatching')) continue;

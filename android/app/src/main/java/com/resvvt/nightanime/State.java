@@ -27,6 +27,14 @@ final class State {
  static boolean knows(Context c,int sid){return now()-episodes(c).getLong("final-ts-"+sid,0)<12*3600*1000L;}
  static boolean finished(Context c,int sid){int f=episodes(c).getInt("final-"+sid,0);return f!=0&&episodes(c).getBoolean("done-"+f,false);}
  static JSONArray list(Context c,String key){try{return new JSONArray(library(c).getString(key,"[]"));}catch(Exception e){return new JSONArray();}}
+ // Записи истории и избранного из старых версий сохранены без myAnimeListId — без него нет плитки статуса и отправки
+ // на Шикимори. Дописываем номер, когда загрузилась карточка аниме; синхронизация разнесёт его по устройствам.
+ static synchronized void healMal(Context c,int id,int mal){
+  if(id<=0||mal<=0)return;
+  for(String k:new String[]{"history","favorites"}){JSONArray a=list(c,k);boolean changed=false;
+   for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null&&o.optInt("id")==id&&o.optInt("myAnimeListId")<=0)try{o.put("myAnimeListId",mal);changed=true;}catch(JSONException ignored){}}
+   if(changed)saveList(c,k,a,now());}
+ }
  static void saveList(Context c,String key,JSONArray a,long t){library(c).edit().putString(key,a.toString()).putLong("t-"+key,t).apply();Yoru.changed(c);}
 
  static JSONObject export(Context c)throws JSONException{

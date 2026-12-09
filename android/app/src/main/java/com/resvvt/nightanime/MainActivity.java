@@ -711,6 +711,7 @@ public class MainActivity extends Activity {
   io.execute(()->{List<Seasons.Season> ss=Seasons.load(item.optInt("id"));if(!ss.isEmpty())runOnUiThread(()->{if(gen==generation)renderSeasons(seasonBox,ss);});});
   io.execute(()->{try{
    JSONObject d=(JSONObject)Api.get(this,"series/"+item.optInt("id"),Api.params(),false);
+   State.healMal(this,item.optInt("id"),d.optInt("myAnimeListId"));
    JSONArray eps=d.optJSONArray("episodes");ArrayList<JSONObject> es=new ArrayList<>();
    if(eps!=null)for(int i=0;i<eps.length();i++){JSONObject e=eps.getJSONObject(i);if(e.optInt("isActive")==1)es.add(e);}
    // Трейлеры и спецвыпуски — в конце списка, как у Crunchyroll: сначала сами серии по порядку.

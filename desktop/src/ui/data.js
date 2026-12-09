@@ -110,7 +110,18 @@ export async function details(id) {
   // Трейлеры и спецвыпуски — в конце.
   const episodes = all.sort((a, b) => cmp([reg.has(a.id) ? 0 : 1, a.number], [reg.has(b.id) ? 0 : 1, b.number]));
   rememberEpisodes(id, episodes, reg);
+  healMal(+id, +d.myAnimeListId || 0);
   return { item: item(d), episodes, regular: reg };
+}
+// Записи истории и избранного из старых версий сохранены без myAnimeListId — без него нет плитки статуса
+// и отправки на Шикимори. Дописываем номер, когда открылась карточка аниме; через синхронизацию он дойдёт до всех устройств.
+function healMal(id, mal) {
+  if (!(mal > 0)) return;
+  for (const k of ['history', 'favorites']) {
+    const list = S.get(k, []);
+    if (!list.some(o => +o.id === id && !(+o.myAnimeListId > 0))) continue;
+    S.set(k, list.map(o => +o.id === id ? { ...o, myAnimeListId: mal } : o)); S.set('t-' + k, now());
+  }
 }
 // Досмотренным считается аниме, у которого просмотрена последняя из вышедших серий.
 function rememberEpisodes(id, episodes, reg) {
