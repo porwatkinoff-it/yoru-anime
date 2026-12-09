@@ -1,211 +1,254 @@
 import AVFoundation
 import AVKit
-import CoreMedia
 import MobileVLCKit
 import UIKit
 
+// Движки плеера. Основной — системный AVPlayer: звук и картинка стартуют синхронно, работает обычная
+// «картинка в картинке» через AVPlayerLayer. ASS-субтитры рисует SubtitleRenderer (Subtitles.swift).
+// Запасной — VLC: если AVPlayer не открыл поток (неподдерживаемый контейнер или кодек), серия идёт через него,
+// с субтитрами самого VLC, но без PiP.
+protocol PlaybackEngine: AnyObject {
+    var view: UIView { get }
+    var timeMs: Int32 { get }
+    var lengthMs: Int32 { get }
+    var isPlaying: Bool { get }
+    var isLoading: Bool { get }       // идёт загрузка или кадр ещё не показан — крутится индикатор
+    var isReady: Bool { get }         // длина известна, сохранённая позиция применена
+    var isEnded: Bool { get }
+    var failed: Bool { get }
+    var failureIsNetwork: Bool { get }
+    var isSeekable: Bool { get }
+    var subtitlesReady: Bool { get }
+    var rate: Float { get set }
+    var subtitleTracks: [(id: Int32, name: String)] { get }
+    var subtitleTrack: Int32 { get set }
+    var subtitleDelay: Double { get set } // секунды, плюс — позже
+    func load(_ url: URL, startAt: Int32)
+    func play()
+    func pause()
+    func stop()
+    func seek(to ms: Int32)
+    func poll()
+}
+
+private func ms(_ t: CMTime) -> Int32 { t.isNumeric ? Int32(clamping: Int64((t.seconds * 1000).rounded())) : 0 }
+private func cm(_ ms: Int32) -> CMTime { CMTime(value: CMTimeValue(ms), timescale: 1000) }
+
+// MARK: - AVPlayer
+
+final class PlayerLayerView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    var overlay: SubtitleOverlayView? {
+        didSet { oldValue?.removeFromSuperview(); if let overlay { overlay.frame = bounds; addSubview(overlay) } }
+    }
+    override func layoutSubviews() { super.layoutSubviews(); overlay?.frame = bounds; overlay?.refresh(videoRect: playerLayer.videoRect) }
+}
+
+final class AVEngine: PlaybackEngine {
+    let player = AVPlayer()
+    private let host = PlayerLayerView()
+    var view: UIView { host }
+    var playerLayer: AVPlayerLayer { host.playerLayer }
+    private let subtitles: SubtitleRenderer?
+    private var item: AVPlayerItem?
+    private var statusObservation: NSKeyValueObservation?
+    private var endObserver: NSObjectProtocol?, timeObserver: Any?
+    private var loadTask: Task<Void, Never>?
+    private var startAt: Int32 = 0, seekTarget: Int32?, wantsPlay = true, desiredRate: Float = 1
+    private(set) var isReady = false, isEnded = false, subtitlesReady = false
+
+    init(subtitles: SubtitleRenderer?) {
+        self.subtitles = subtitles
+        host.backgroundColor = .black; host.isUserInteractionEnabled = false
+        playerLayer.videoGravity = .resizeAspect; playerLayer.player = player
+    }
+
+    var timeMs: Int32 { seekTarget ?? (isReady ? max(0, ms(player.currentTime())) : startAt) }
+    var lengthMs: Int32 { isReady ? duration : 0 }
+    private var duration: Int32 { item.map { ms($0.duration) } ?? 0 }
+    var isPlaying: Bool { isReady ? player.rate != 0 : wantsPlay && !failed }
+    var isLoading: Bool { !failed && (!isReady || seekTarget != nil || !playerLayer.isReadyForDisplay || player.timeControlStatus == .waitingToPlayAtSpecifiedRate) }
+    var failed: Bool { item?.status == .failed || player.status == .failed }
+    // Сеть (сервер недоступен, 404) — пробуем другой адрес; иначе формат не по силам AVPlayer — пробуем VLC.
+    var failureIsNetwork: Bool {
+        var e: NSError? = (item?.error ?? player.error) as NSError?
+        while let n = e { if n.domain == NSURLErrorDomain { return true }; e = n.userInfo[NSUnderlyingErrorKey] as? NSError }
+        return false
+    }
+    var isSeekable: Bool { isReady && !(item?.seekableTimeRanges.isEmpty ?? true) }
+    var rate: Float {
+        get { desiredRate }
+        set { desiredRate = newValue; player.defaultRate = newValue; if player.rate != 0 { player.rate = newValue } }
+    }
+
+    func load(_ url: URL, startAt: Int32) {
+        stop()
+        self.startAt = startAt; wantsPlay = true
+        let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: "NightAnime/1.0"])
+        let subs = subtitles
+        loadTask = Task { @MainActor [weak self] in
+            let composition = subs == nil ? nil : await SubtitleRenderer.composition(for: asset, renderer: subs!)
+            guard let self, !Task.isCancelled else { return }
+            let item = AVPlayerItem(asset: asset)
+            item.videoComposition = composition
+            item.audioTimePitchAlgorithm = .spectral
+            self.item = item
+            if let subs, composition == nil { self.attachOverlay(subs) }
+            self.subtitlesReady = true
+            self.statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in DispatchQueue.main.async { self?.statusChanged(item) } }
+            self.endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in self?.isEnded = true }
+            self.player.defaultRate = self.desiredRate
+            self.player.replaceCurrentItem(with: item)
+        }
+    }
+    // Сохранённое место применяется до старта: серия сразу начинается с нужного кадра.
+    private func statusChanged(_ item: AVPlayerItem) {
+        guard item === self.item, item.status == .readyToPlay, !isReady else { return }
+        let begin = { [weak self] in
+            guard let self, item === self.item else { return }
+            self.seekTarget = nil; self.isReady = true
+            if self.wantsPlay { self.player.play() }
+        }
+        let length = duration
+        if startAt > 0, length > 0, startAt < length - 60_000 {
+            seekTarget = startAt
+            player.seek(to: cm(startAt), toleranceBefore: .zero, toleranceAfter: .zero) { _ in DispatchQueue.main.async(execute: begin) }
+        } else { begin() }
+    }
+    func play() { wantsPlay = true; if isReady { player.play() } }
+    func pause() { wantsPlay = false; player.pause() }
+    func seek(to target: Int32) {
+        guard isReady else { startAt = target; return }
+        isEnded = false; seekTarget = target
+        player.seek(to: cm(target), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async { guard let self, self.seekTarget == target else { return }; self.seekTarget = nil; self.updateOverlay(self.player.currentTime()) }
+        }
+    }
+    func stop() {
+        loadTask?.cancel(); loadTask = nil
+        statusObservation = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }; endObserver = nil
+        if let timeObserver { player.removeTimeObserver(timeObserver) }; timeObserver = nil
+        player.pause(); player.replaceCurrentItem(with: nil); item = nil
+        host.overlay = nil
+        isReady = false; isEnded = false; seekTarget = nil; subtitlesReady = false
+    }
+    func poll() {}
+
+    // MARK: Субтитры
+    var subtitleTracks: [(id: Int32, name: String)] { subtitles == nil ? [] : [(-1, "Выключить"), (0, "Субтитры")] }
+    var subtitleTrack: Int32 {
+        get { subtitles?.enabled == true ? 0 : -1 }
+        set { subtitles?.enabled = newValue >= 0; redrawSubtitles() }
+    }
+    var subtitleDelay: Double {
+        get { subtitles?.delay ?? 0 }
+        set { subtitles?.delay = newValue; redrawSubtitles() }
+    }
+    // На паузе кадр с впечатанными субтитрами сам не перерисуется — просим AVPlayer показать его заново.
+    private func redrawSubtitles() {
+        updateOverlay(player.currentTime())
+        if isReady, seekTarget == nil, player.rate == 0, item?.videoComposition != nil { player.seek(to: player.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero) }
+    }
+    private func attachOverlay(_ subs: SubtitleRenderer) {
+        host.overlay = SubtitleOverlayView(subs)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in self?.updateOverlay(t) }
+    }
+    private func updateOverlay(_ t: CMTime) { if t.isNumeric { host.overlay?.update(time: t.seconds, videoRect: playerLayer.videoRect) } }
+}
+
 // «Картинка в картинке», как в YouTube: свернули приложение — серия продолжается в маленьком окне.
-// В MobileVLCKit 3 нет своего PiP, поэтому кадры VLC (уже с наложенными субтитрами) забираются через
-// libvlc vmem в CVPixelBuffer и показываются в AVSampleBufferDisplayLayer — этот же слой и в плеере,
-// и в системном окне PiP. Если libvlc-функции недоступны, плеер рисует как раньше (vlc.drawable).
-private typealias FormatCB = @convention(c) (UnsafeMutablePointer<UnsafeMutableRawPointer?>?, UnsafeMutablePointer<CChar>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<UInt32>?) -> UInt32
-private typealias CleanupCB = @convention(c) (UnsafeMutableRawPointer?) -> Void
-private typealias LockCB = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<UnsafeMutableRawPointer?>?) -> UnsafeMutableRawPointer?
-private typealias UnlockCB = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, UnsafePointer<UnsafeMutableRawPointer?>?) -> Void
-private typealias DisplayCB = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void
-private typealias SetFormat = @convention(c) (OpaquePointer, FormatCB?, CleanupCB?) -> Void
-private typealias SetCallbacks = @convention(c) (OpaquePointer, LockCB?, UnlockCB?, DisplayCB?, UnsafeMutableRawPointer?) -> Void
-private typealias PlayerGetter = @convention(c) (AnyObject, Selector) -> OpaquePointer?
-
-private final class Frame { var buffer: CVPixelBuffer?; var locked = false, shown = false, busy = false }
-
-final class PiPVideo: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate, AVPictureInPictureControllerDelegate {
-    let layer = AVSampleBufferDisplayLayer()
-    private(set) var pip: AVPictureInPictureController?
+// Субтитры впечатаны в кадр, поэтому видны и там.
+final class PlayerPiP: NSObject, AVPictureInPictureControllerDelegate {
+    private(set) var controller: AVPictureInPictureController?
     private(set) var active = false
     private var restored = false
-    private let timebase: CMTimebase?
-    // Состояние кадров меняется в потоке вывода VLC.
-    private let mutex = NSLock()
-    private var pool: CVPixelBufferPool?, frames: [Frame] = [], scratch: UnsafeMutableRawPointer?, scratchPlane = 0, height709 = false
-    // Видимый размер кадра (без выравнивания декодера). Буфер чуть выше (см. pipFormat), поэтому слой
-    // растягивается под настоящие пропорции видео, а не под пропорции буфера. Только главный поток.
-    private var visible = CGSize.zero, area = CGRect.zero
-    private weak var player: VLCMediaPlayer?
-
-    var isPaused: () -> Bool = { true }
-    var setPlaying: (Bool) -> Void = { _ in }
-    var skip: (Double) -> Void = { _ in }
-    var duration: () -> Double = { 0 }
-    var stopped: (_ restored: Bool) -> Void = { _ in }
     var started: () -> Void = {}
+    var stopped: (_ restored: Bool) -> Void = { _ in }
 
-    init?(player: VLCMediaPlayer) {
-        let sel = NSSelectorFromString("libVLCMediaPlayer")
-        let any = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
-        guard player.responds(to: sel), let imp = player.method(for: sel),
-              let mp = unsafeBitCast(imp, to: PlayerGetter.self)(player, sel),
-              let f = dlsym(any, "libvlc_video_set_format_callbacks"), let c = dlsym(any, "libvlc_video_set_callbacks") else { return nil }
-        var tb: CMTimebase?
-        CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &tb)
-        timebase = tb
-        self.player = player
+    init(layer: AVPlayerLayer) {
         super.init()
-        layer.videoGravity = .resizeAspect; layer.backgroundColor = UIColor.black.cgColor
-        if let tb { CMTimebaseSetTime(tb, time: .zero); CMTimebaseSetRate(tb, rate: 0); layer.controlTimebase = tb }
-        let me = Unmanaged.passUnretained(self).toOpaque()
-        unsafeBitCast(f, to: SetFormat.self)(mp, pipFormat, pipCleanup)
-        unsafeBitCast(c, to: SetCallbacks.self)(mp, pipLock, pipUnlock, pipDisplay, me)
-        if AVPictureInPictureController.isPictureInPictureSupported() {
-            let controller = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: self))
-            controller.canStartPictureInPictureAutomaticallyFromInline = true
-            controller.requiresLinearPlayback = false
-            controller.delegate = self
-            pip = controller
-        }
+        guard AVPictureInPictureController.isPictureInPictureSupported(), let c = AVPictureInPictureController(playerLayer: layer) else { return }
+        c.canStartPictureInPictureAutomaticallyFromInline = true
+        c.delegate = self
+        controller = c
     }
-    deinit { free(scratch) }
+    func stop() { if active { controller?.stopPictureInPicture() } }
 
-    // MARK: Кадры VLC (поток вывода)
-    fileprivate func configure(width: Int, height: Int) -> (UInt32, UInt32)? {
-        let attrs: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-                                    kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
-                                    kCVPixelBufferBytesPerRowAlignmentKey as String: 64,
-                                    kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
-        var newPool: CVPixelBufferPool?
-        guard CVPixelBufferPoolCreate(kCFAllocatorDefault, [kCVPixelBufferPoolMinimumBufferCountKey as String: 3] as CFDictionary, attrs as CFDictionary, &newPool) == kCVReturnSuccess, let newPool else { return nil }
-        var probe: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, newPool, &probe) == kCVReturnSuccess, let probe, CVPixelBufferGetPlaneCount(probe) == 2 else { return nil }
-        let p0 = CVPixelBufferGetBytesPerRowOfPlane(probe, 0), p1 = CVPixelBufferGetBytesPerRowOfPlane(probe, 1)
-        mutex.lock(); defer { mutex.unlock() }
-        pool = newPool; dropIdleBuffers(); height709 = height >= 600
-        free(scratch); scratchPlane = p0 * height; scratch = malloc(scratchPlane + p1 * (height / 2 + 1))
-        return (UInt32(p0), UInt32(p1))
-    }
-    // Кадры не освобождаются: VLC может держать их id до закрытия вывода; отпускаются только буферы.
-    fileprivate func reset() { mutex.lock(); pool = nil; dropIdleBuffers(); mutex.unlock() }
-    private func dropIdleBuffers() { for f in frames where !f.busy { f.buffer = nil } }
-    fileprivate func lockFrame(_ planes: UnsafeMutablePointer<UnsafeMutableRawPointer?>) -> UnsafeMutableRawPointer? {
-        mutex.lock(); defer { mutex.unlock() }
-        let frame = frames.first { !$0.busy } ?? { let f = Frame(); frames.append(f); return f }()
-        frame.busy = true; frame.locked = true; frame.shown = false; frame.buffer = nil
-        var buffer: CVPixelBuffer?
-        if let pool, CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer) == kCVReturnSuccess, let buffer,
-           CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess,
-           let y = CVPixelBufferGetBaseAddressOfPlane(buffer, 0), let uv = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) {
-            frame.buffer = buffer; planes[0] = y; planes[1] = uv
-        } else if let scratch {
-            // Пул не отдал буфер — VLC пишет во временную память, кадр просто не показываем.
-            planes[0] = scratch; planes[1] = scratch + scratchPlane
-        } else { return nil }
-        return Unmanaged.passUnretained(frame).toOpaque()
-    }
-    fileprivate func unlockFrame(_ id: UnsafeMutableRawPointer) {
-        let frame = Unmanaged<Frame>.fromOpaque(id).takeUnretainedValue()
-        mutex.lock()
-        if let b = frame.buffer, frame.locked { CVPixelBufferUnlockBaseAddress(b, []) }
-        frame.locked = false; frame.busy = false
-        let ready = frame.shown ? frame.buffer : nil
-        mutex.unlock()
-        if let ready { show(ready) }
-    }
-    fileprivate func displayFrame(_ id: UnsafeMutableRawPointer) {
-        let frame = Unmanaged<Frame>.fromOpaque(id).takeUnretainedValue()
-        mutex.lock()
-        // libvlc 3: lock → display → unlock, кадр уходит на экран при unlock. На случай обратного порядка — показываем сразу.
-        let ready = frame.locked ? nil : frame.buffer
-        if frame.locked { frame.shown = true }
-        mutex.unlock()
-        if let ready { show(ready) }
-    }
-    private func show(_ buffer: CVPixelBuffer) {
-        CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, height709 ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4, .shouldPropagate)
-        CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
-        CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
-        var format: CMVideoFormatDescription?
-        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescriptionOut: &format) == noErr, let format else { return }
-        var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: timebase.map { CMTimebaseGetTime($0) } ?? .zero, decodeTimeStamp: .invalid)
-        var sample: CMSampleBuffer?
-        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr, let sample else { return }
-        if let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(list) > 0 {
-            let dict = unsafeBitCast(CFArrayGetValueAtIndex(list, 0), to: CFMutableDictionary.self)
-            CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(), Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
-        }
-        DispatchQueue.main.async { [weak self] in
-            guard let renderer = self?.layer.sampleBufferRenderer else { return }
-            if renderer.status == .failed { renderer.flush() }
-            renderer.enqueue(sample)
-        }
-    }
-
-    // MARK: Управление из плеера (главный поток)
-    func sync(timeMs: Int32, playing: Bool, rate: Float) {
-        if let size = player?.videoSize, size.width > 0, size.height > 0, size != visible { visible = size; layout(area) }
-        guard let timebase else { return }
-        CMTimebaseSetTime(timebase, time: CMTime(value: CMTimeValue(max(0, timeMs)), timescale: 1000))
-        CMTimebaseSetRate(timebase, rate: playing ? Float64(rate) : 0)
-    }
-    func layout(_ bounds: CGRect) {
-        area = bounds
-        CATransaction.begin(); CATransaction.setDisableActions(true)
-        if visible.width > 0, visible.height > 0 { layer.videoGravity = .resize; layer.frame = AVMakeRect(aspectRatio: visible, insideRect: bounds) }
-        else { layer.videoGravity = .resizeAspect; layer.frame = bounds }
-        CATransaction.commit()
-    }
-    func invalidate() { pip?.invalidatePlaybackState() }
-    func stop() { if active { pip?.stopPictureInPicture() } }
-    func clear() { layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
-
-    // MARK: AVPictureInPictureSampleBufferPlaybackDelegate
-    func pictureInPictureController(_ c: AVPictureInPictureController, setPlaying playing: Bool) { onMain { self.setPlaying(playing); self.invalidate() } }
-    func pictureInPictureControllerTimeRangeForPlayback(_ c: AVPictureInPictureController) -> CMTimeRange {
-        let d = duration()
-        return d > 0 ? CMTimeRange(start: .zero, duration: CMTime(seconds: d, preferredTimescale: 1000)) : CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
-    }
-    func pictureInPictureControllerIsPlaybackPaused(_ c: AVPictureInPictureController) -> Bool { isPaused() }
-    func pictureInPictureController(_ c: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {}
-    func pictureInPictureController(_ c: AVPictureInPictureController, skipByInterval skipInterval: CMTime, completion completionHandler: @escaping () -> Void) {
-        onMain { self.skip(skipInterval.seconds); completionHandler() }
-    }
-
-    // MARK: AVPictureInPictureControllerDelegate
     func pictureInPictureControllerWillStartPictureInPicture(_ c: AVPictureInPictureController) { active = true; restored = false; started() }
     func pictureInPictureController(_ c: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) { active = false }
     func pictureInPictureController(_ c: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) { restored = true; completionHandler(true) }
     func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) { active = false; stopped(restored || UIApplication.shared.applicationState == .active) }
-    private func onMain(_ f: @escaping () -> Void) { if Thread.isMainThread { f() } else { DispatchQueue.main.async(execute: f) } }
 }
 
-// Колбэки libvlc — обычные C-функции без захвата контекста; объект приходит через opaque.
-private let pipFormat: FormatCB = { opaque, chroma, width, height, pitches, lines in
-    guard let opaque, let ctx = opaque.pointee, let chroma, let width, let height, let pitches, let lines else { return 0 }
-    let ref = Unmanaged<PiPVideo>.fromOpaque(ctx)
-    // Высота на 2 строки больше исходной. С аппаратным декодированием (VideoToolbox) кадр приходит как CVPX.
-    // Если вывод не больше исходника, VLC пытается впечатать субтитры прямо в CVPX и теряет их, а нижние строки
-    // выравнивания (1080 → 1088) остаются пустыми и видны зелёной полосой. Чуть больший вывод переключает VLC на
-    // наложение субтитров уже в NV12 и растягивает только видимую часть кадра на весь буфер.
-    let w = (width.pointee + 1) & ~1, h = ((height.pointee + 1) & ~1) + 2
-    guard w > 0, h > 0, w <= 8192, h <= 8192, let (p0, p1) = ref.takeUnretainedValue().configure(width: Int(w), height: Int(h)) else { return 0 }
-    _ = ref.retain() // отпускается в pipCleanup, когда VLC закроет вывод
-    for (i, c) in "NV12".utf8.enumerated() { chroma[i] = CChar(bitPattern: c) }
-    width.pointee = w; height.pointee = h
-    pitches[0] = p0; pitches[1] = p1; lines[0] = h; lines[1] = h / 2
-    return 3
-}
-private let pipCleanup: CleanupCB = { ctx in
-    guard let ctx else { return }
-    let ref = Unmanaged<PiPVideo>.fromOpaque(ctx)
-    ref.takeUnretainedValue().reset(); ref.release()
-}
-private let pipLock: LockCB = { ctx, planes in
-    guard let ctx, let planes else { return nil }
-    return Unmanaged<PiPVideo>.fromOpaque(ctx).takeUnretainedValue().lockFrame(planes)
-}
-private let pipUnlock: UnlockCB = { ctx, picture, _ in
-    guard let ctx, let picture else { return }
-    Unmanaged<PiPVideo>.fromOpaque(ctx).takeUnretainedValue().unlockFrame(picture)
-}
-private let pipDisplay: DisplayCB = { ctx, picture in
-    guard let ctx, let picture else { return }
-    Unmanaged<PiPVideo>.fromOpaque(ctx).takeUnretainedValue().displayFrame(picture)
+// MARK: - VLC (запасной)
+
+final class VLCEngine: PlaybackEngine {
+    let vlc = VLCMediaPlayer(options: ["--no-video-title-show", "--network-caching=1800", "--freetype-font=Arial", "--subsdec-encoding=UTF-8"])
+    let view = UIView()
+    private let subtitleFile: URL?
+    private var subAttached = false, applied = false, startAt: Int32 = 0
+    private var waiting = true, baseline: Int32 = -1, waitStarted = Date()
+
+    init(subtitleFile: URL?) {
+        self.subtitleFile = subtitleFile
+        view.backgroundColor = .black; view.isUserInteractionEnabled = false
+        vlc.drawable = view
+    }
+
+    var timeMs: Int32 { vlc.time.intValue }
+    var lengthMs: Int32 { vlc.media?.length.intValue ?? 0 }
+    var isPlaying: Bool { vlc.isPlaying }
+    var isLoading: Bool { waiting }
+    var isReady: Bool { applied }
+    var isEnded: Bool { vlc.state == .ended }
+    var failed: Bool { vlc.state == .error }
+    var failureIsNetwork: Bool { false }
+    var isSeekable: Bool { vlc.isSeekable }
+    var subtitlesReady: Bool { subtitleFile == nil || subAttached }
+    var rate: Float { get { vlc.rate } set { vlc.rate = newValue } }
+
+    func load(_ url: URL, startAt: Int32) {
+        vlc.stop(); subAttached = false; applied = false; self.startAt = startAt
+        let media = VLCMedia(url: url)
+        media.addOption(":http-user-agent=NightAnime/1.0")
+        media.addOption(":network-caching=1800")
+        #if DEBUG
+        // В симуляторе VideoToolbox по умолчанию не работает (нужен аппаратный декодер); так он отдаёт CVPX-кадры, как на iPhone.
+        if QA.has("--vt-soft") { media.addOption(":no-videotoolbox-hw-decoder-only") }
+        #endif
+        vlc.media = media; waitForFrame(); vlc.play()
+    }
+    // Звук включается только после первого показанного кадра. При перемотке звук не выключаем:
+    // VLCKit возвращает громкость с задержкой, и после перемотки было тихо секунду-две.
+    private func waitForFrame(mute: Bool = true) {
+        let wasMuted = waiting && (vlc.audio?.volume ?? 100) == 0
+        waiting = true; baseline = vlc.time.intValue; waitStarted = Date()
+        if mute || wasMuted { vlc.audio?.volume = 0 }
+    }
+    func play() { vlc.play() }
+    func pause() { vlc.pause() }
+    func stop() { vlc.stop() }
+    func seek(to target: Int32) { waitForFrame(mute: false); vlc.time = VLCTime(int: target) }
+    func poll() {
+        let length = lengthMs
+        if vlc.isPlaying {
+            if !applied && length > 0 {
+                applied = true
+                if startAt > 0 && startAt < length - 60_000 { seek(to: startAt) }
+            }
+            if let file = subtitleFile, !subAttached { subAttached = vlc.addPlaybackSlave(file, type: .subtitle, enforce: true) == 0 }
+        }
+        if waiting && ((vlc.isPlaying && vlc.hasVideoOut && vlc.time.intValue != baseline) || Date().timeIntervalSince(waitStarted) > 12) {
+            waiting = false; vlc.audio?.volume = 100
+        }
+    }
+
+    var subtitleTracks: [(id: Int32, name: String)] {
+        let ids = vlc.videoSubTitlesIndexes as? [NSNumber] ?? [], names = vlc.videoSubTitlesNames as? [String] ?? []
+        return ids.enumerated().map { i, id in (id.int32Value, id.intValue < 0 ? "Выключить" : (i < names.count ? names[i] : "Субтитры")) }
+    }
+    var subtitleTrack: Int32 { get { vlc.currentVideoSubTitleIndex } set { vlc.currentVideoSubTitleIndex = newValue } }
+    var subtitleDelay: Double { get { Double(vlc.currentVideoSubTitleDelay) / 1e6 } set { vlc.currentVideoSubTitleDelay = Int((newValue * 1e6).rounded()) } }
 }
