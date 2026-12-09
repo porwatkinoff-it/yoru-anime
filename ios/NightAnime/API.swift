@@ -27,7 +27,10 @@ struct AnimeItem: Identifiable, Hashable {
         posterSmall = value["posterUrlSmall"] as? String ?? poster
         season = value["season"] as? String ?? ""
         score = (value["myAnimeListScore"] as? NSNumber)?.doubleValue ?? 0
-        malId = (value["myAnimeListId"] as? NSNumber)?.intValue ?? 0
+        // Записи истории из старых версий (и с устройств на старых версиях) приходят без myAnimeListId — номер берём
+        // из того, что это устройство запомнило, открывая карточку аниме. Он хранится локально и не синхронизируется.
+        let mal = (value["myAnimeListId"] as? NSNumber)?.intValue ?? 0
+        malId = mal > 0 ? mal : UserDefaults.standard.integer(forKey: "mal-\(id)")
         genres = (value["genres"] as? [[String: Any]] ?? []).compactMap { g in (g["id"] as? NSNumber).map { Genre(id: $0.intValue, title: g["title"] as? String ?? "") } }
         // Описания с Шикимори размечены BB-кодами вида [character=1]Имя[/character] — оставляем только текст.
         let text = (value["descriptions"] as? [[String: Any]] ?? []).compactMap { $0["value"] as? String }.first ?? ""
@@ -252,6 +255,7 @@ enum Vault {
     // и отправки на Шикимори. Дописываем номер, когда открылась карточка; синхронизация разнесёт его по устройствам.
     func healMal(_ id: Int, _ mal: Int) {
         guard mal > 0 else { return }
+        if UserDefaults.standard.integer(forKey: "mal-\(id)") != mal { UserDefaults.standard.set(mal, forKey: "mal-\(id)") }
         func fix(_ list: [AnimeItem]) -> [AnimeItem]? {
             guard list.contains(where: { $0.id == id && $0.malId == 0 }) else { return nil }
             return list.map { o in guard o.id == id, o.malId == 0 else { return o }; var v = o.object; v["myAnimeListId"] = mal; return AnimeItem(v) }

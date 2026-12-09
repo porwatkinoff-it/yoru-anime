@@ -225,7 +225,7 @@ final class Shikimori {
  }
  static void saveRates(Context c){JSONArray a=new JSONArray();synchronized(lock){for(Rate r:rates(c).values())a.put(r.json());}prefs(c).edit().putString("rates",a.toString()).apply();}
  static volatile boolean demo; // отладка: development_shiki_demo — у каждой карточки статус по id, чтобы проверить вид плиток без входа
- static Rate rate(Context c,JSONObject item){int mal=item.optInt("myAnimeListId");if(mal<=0)return null;
+ static Rate rate(Context c,JSONObject item){State.withMal(c,item);int mal=item.optInt("myAnimeListId");if(mal<=0)return null;
   if(demo&&mal%7>0){Rate r=new Rate();r.mal=mal;r.status=STATUSES[mal%7-1][0];return r;}
   synchronized(lock){return rates(c).get(mal);}}
  static List<Rate> list(Context c){List<Rate> l;synchronized(lock){l=new ArrayList<>(rates(c).values());}l.sort((a,b)->b.updated.compareTo(a.updated));return l;}
@@ -281,7 +281,7 @@ final class Shikimori {
  }
  // Оценка с телефона: создаёт или меняет запись. Статус — по тому, что посмотрено в приложении.
  static void setScore(Context c,JSONObject item,int score,int watched)throws Exception{
-  if(!signedIn(c)||item.optInt("myAnimeListId")<=0)return;
+  State.withMal(c,item);if(!signedIn(c)||item.optInt("myAnimeListId")<=0)return;
   Rate old=rate(c,item);JSONObject f=new JSONObject().put("score",score);
   if(old==null||"planned".equals(old.status))f.put("status",status(item,watched));
   if(watched>(old==null?0:old.episodes))f.put("episodes",watched);
@@ -289,7 +289,7 @@ final class Shikimori {
  }
  // Серия досмотрена: прогресс и статус «Смотрю» → «Просмотрено» на последней серии вышедшего тайтла.
  static void episodeDone(Context c,JSONObject item,int number)throws Exception{
-  if(!signedIn(c)||item.optInt("myAnimeListId")<=0||number<=0)return;
+  State.withMal(c,item);if(!signedIn(c)||item.optInt("myAnimeListId")<=0||number<=0)return;
   Rate old=rate(c,item);int had=old==null?0:old.episodes;
   if(!(number>had||old!=null&&"planned".equals(old.status)))return;
   JSONObject f=new JSONObject().put("episodes",Math.max(number,had));
@@ -309,7 +309,7 @@ final class Shikimori {
   int sid=item.optInt("id");if(sid>0){pushed.put(""+sid,pushStamp(c,sid,null));p.edit().putString("pushed",pushed.toString()).apply();}
  }
  static void write(Context c,JSONObject item,JSONObject fields)throws Exception{
-  int mal=item.optInt("myAnimeListId");Rate old=rate(c,item);Object res;
+  State.withMal(c,item);int mal=item.optInt("myAnimeListId");Rate old=rate(c,item);Object res;
   if(old!=null)res=call(c,"PUT","/api/v2/user_rates/"+old.id,new JSONObject().put("user_rate",fields));
   else{JSONObject f=new JSONObject(fields.toString());f.put("user_id",userId(c)).put("target_id",mal).put("target_type","Anime");res=call(c,"POST","/api/v2/user_rates",new JSONObject().put("user_rate",f));}
   if(!(res instanceof JSONObject)||((JSONObject)res).optInt("id")==0)return;

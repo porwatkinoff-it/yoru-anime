@@ -47,7 +47,7 @@ export function item(v) {
     id: +v.id || 0, title: t.ru || t.romaji || v.title || 'Аниме', year, kind,
     subtitle: [kind, year > 0 ? String(year) : ''].filter(Boolean).join(' · '),
     poster: v.posterUrl || v.posterUrlSmall || '', posterSmall: v.posterUrlSmall || v.posterUrl || '',
-    season: v.season || '', score: +v.myAnimeListScore || 0, malId: +v.myAnimeListId || 0,
+    season: v.season || '', score: +v.myAnimeListScore || 0, malId: +v.myAnimeListId || malIds()[v.id] || 0,
     genres: (v.genres || []).filter(g => g && g.id).map(g => ({ id: +g.id, title: g.title || '' })),
     summary: text, raw
   };
@@ -115,8 +115,12 @@ export async function details(id) {
 }
 // Записи истории и избранного из старых версий сохранены без myAnimeListId — без него нет плитки статуса
 // и отправки на Шикимори. Дописываем номер, когда открылась карточка аниме; через синхронизацию он дойдёт до всех устройств.
+// Номер на Шикимори, запомненный этим устройством: записи истории с устройств на старых версиях приходят без него.
+let malCache = null;
+const malIds = () => malCache || (malCache = S.get('mal-ids', {}));
 function healMal(id, mal) {
   if (!(mal > 0)) return;
+  if (malIds()[id] !== mal) { malCache = { ...malIds(), [id]: mal }; S.set('mal-ids', malCache); }
   for (const k of ['history', 'favorites']) {
     const list = S.get(k, []);
     if (!list.some(o => +o.id === id && !(+o.myAnimeListId > 0))) continue;
