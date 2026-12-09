@@ -556,7 +556,7 @@ function Detail(r, alive) {
     if (!Sh.acc.signedIn) { box.innerHTML = `<button class="link shiki-cta" id="shiki-cta">Оценить и отмечать просмотренное на Шикимори</button>`; $('#shiki-cta', box).onclick = () => setTab('account'); return; }
     const rt = Sh.rate(full), sc = rt?.score || 0;
     box.innerHTML = `<div class="shiki-rate"><span class="lbl">Моя оценка${sc ? ' · ' + sc : ''}</span><span class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-star="${i + 1}" class="${i < sc ? 'on' : ''}" title="${i + 1}">★</button>`).join('')}</span>
-      <select id="shiki-status" title="Статус на Шикимори">${rt ? '' : '<option value="">Не в списке</option>'}${Sh.STATUSES.map(([s, t]) => `<option value="${s}" ${rt?.status === s ? 'selected' : ''}>${t}${rt?.status === s && rt.episodes ? ' · ' + rt.episodes + ' сер.' : ''}</option>`).join('')}</select></div>`;
+      <select id="shiki-status" title="Статус на Шикимори">${rt ? '' : '<option value="">Не в списке</option>'}${Sh.STATUSES.map(([s, t]) => `<option value="${s}" ${rt?.status === s ? 'selected' : ''}>${t}${rt?.status === s && rt.episodes ? ' · ' + rt.episodes + ' сер.' : ''}</option>`).join('')}${rt ? '<option value="-">Убрать из списка</option>' : ''}</select></div>`;
     if (!rt) $('#shiki-status', box).value = '';
     $('.stars', box).onclick = async e => {
       const b = e.target.closest('[data-star]'); if (!b) return;
@@ -566,6 +566,10 @@ function Detail(r, alive) {
     };
     $('#shiki-status', box).onchange = async e => {
       const v = e.target.value; if (!v) { paintRate(); return; }
+      if (v === '-') {
+        box.classList.add('busy-row'); await Sh.removeRate(full); box.classList.remove('busy-row');
+        toast(Sh.acc.message || 'Убрано из списка Шикимори'); return;
+      }
       box.classList.add('busy-row'); await Sh.setStatus(full, v); box.classList.remove('busy-row');
       toast(Sh.acc.message || 'Статус на Шикимори: ' + Sh.statusTitle(v));
     };

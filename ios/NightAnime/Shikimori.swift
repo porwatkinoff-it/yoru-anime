@@ -399,6 +399,23 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         await write(item, fields)
     }
     func setStatus(_ status: String, for item: AnimeItem) async { await write(item, ["status": status]) }
+    // Метка переноса: что смотрели (последняя серия и досмотрена ли) и что записано на Шикимори.
+    // last- приходит синхронизацией: серии, досмотренные на ТВ или другом устройстве без входа в Шикимори, тоже отправятся.
+    private func pushStamp(_ item: AnimeItem, _ r: ShikiRate?) -> String {
+        let d = UserDefaults.standard, last = d.integer(forKey: "last-\(item.id)")
+        return "\(d.object(forKey: "stamp-\(item.id)") ?? "")|\(last):\(d.bool(forKey: "done-\(last)"))|\(r?.status ?? ""):\(r?.episodes ?? 0)"
+    }
+    // Убрать тайтл из списка Шикимори. Перенос из Yoru не вернёт его, пока не будет досмотрена следующая серия.
+    func removeRate(_ item: AnimeItem) async {
+        guard signedIn, item.malId > 0, let old = rates[item.malId] else { return }
+        do {
+            _ = try await call("DELETE", "/api/v2/user_rates/\(old.id)")
+            rates[item.malId] = nil; save(); message = ""
+            let d = UserDefaults.standard
+            var pushed = d.dictionary(forKey: "shiki-pushed") as? [String: String] ?? [:]
+            pushed["\(item.id)"] = pushStamp(item, nil); d.set(pushed, forKey: "shiki-pushed")
+        } catch { message = error.localizedDescription }
+    }
     // Перенос того, что уже посмотрено в Yoru: история → «Смотрю»/«Просмотрено» с числом серий.
     // Только увеличивает прогресс; «Просмотрено» и «Пересматриваю» на Шикимори не трогает.
     @discardableResult
@@ -411,22 +428,18 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         var sent = 0
         for item in store.history.prefix(60) {
             let r = item.malId > 0 ? rates[item.malId] : nil
-            // last- приходит синхронизацией: серии, досмотренные на ТВ или другом устройстве без входа в Шикимори, тоже отправятся.
-            let last = store.lastEpisode(item)
-            let stamp = "\(d.object(forKey: "stamp-\(item.id)") ?? "")|\(last):\(store.isDone(last))|\(r?.status ?? ""):\(r?.episodes ?? 0)"
+            let stamp = pushStamp(item, r)
             if !all && pushed["\(item.id)"] == stamp { continue }
             pushed["\(item.id)"] = stamp
             if let s = r?.status, s == "completed" || s == "rewatching" { continue }
             guard let (full, episodes) = try? await store.details(item) else { pushed["\(item.id)"] = nil; continue }
             let regular = Episode.regular(episodes)
             let done = episodes.filter { regular.contains($0.id) && store.isDone($0.id) }.map { Int($0.number) }.max() ?? 0
-            let started = last != 0
             guard full.malId > 0 else { continue }
             let old = rates[full.malId]
+            // Статус ставится только по досмотренным сериям: включённая на секунду серия в «Смотрю» не попадает.
             if done > 0 && (done > (old?.episodes ?? 0) || old == nil || old?.status == "planned") {
                 await episodeDone(full, number: done); sent += 1
-            } else if done == 0, started, old == nil || old?.status == "planned" {
-                await write(full, ["status": "watching"]); sent += 1
             }
         }
         return sent
