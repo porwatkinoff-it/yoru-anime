@@ -29,7 +29,9 @@ final class PlayerController: UIViewController {
     let titleLabel = UILabel(), episodeLabel = UILabel(), elapsedLabel = UILabel(), remainingLabel = UILabel(), stateLabel = UILabel(), seekHint = UILabel()
     let slider = UISlider()
     var playButton: UIButton!, rewindButton: UIButton!, forwardButton: UIButton!
-    var speedButton: UIButton!, subButton: UIButton!, qualityButton: UIButton!, nextButton: UIButton?
+    var speedButton: UIButton!, subButton: UIButton!, qualityButton: UIButton!, nextButton: UIButton?, engineButton: UIButton?
+    // Выбор плеера (кнопка в ряду действий): системный AVPlayer или VLC. Запоминается для следующих серий.
+    static var preferVLC: Bool { get { UserDefaults.standard.bool(forKey: "player-vlc") } set { UserDefaults.standard.set(newValue, forKey: "player-vlc") } }
     var upNextButton: UIButton!
     var timer: Timer?, hideWork: DispatchWorkItem?, subtitleFile: URL?
     var resumed = false, dragging = false
@@ -138,6 +140,9 @@ final class PlayerController: UIViewController {
         subButton.menu = UIMenu(title: "Субтитры", children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.subMenuItems() ?? []) }])
         let skip = actionButton("forward.fill", "Пропустить опенинг") { [weak self] in self?.skipIntro() }
         var actions: [UIView] = [skip, speedButton, subButton, qualityButton]
+        let eb = actionButton("play.rectangle", "Плеер"); eb.showsMenuAsPrimaryAction = true; eb.accessibilityLabel = "Плеер"
+        eb.menu = UIMenu(title: "Плеер", children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.engineMenuItems() ?? []) }])
+        engineButton = eb; actions.append(eb); updateEngineButton()
         // «Серии»: любая серия того же аниме; плеер закрывается, страница аниме включает её тем же переводом.
         if playback.episodes.count > 1 {
             let b = actionButton("list.bullet", "Серии"); b.showsMenuAsPrimaryAction = true
@@ -184,6 +189,18 @@ final class PlayerController: UIViewController {
     }
     func thumb(_ d: CGFloat) -> UIImage { UIGraphicsImageRenderer(size: CGSize(width: d, height: d)).image { _ in UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: d, height: d)).fill() } }
     func label(_ h: Int) -> String { h >= 2160 ? "4K UHD" : h > 0 ? "\(h)p" : "Авто" }
+    func engineMenuItems() -> [UIMenuElement] {
+        [(false, "Системный (AVPlayer)"), (true, "VLC")].map { vlc, title in
+            UIAction(title: title, state: engine != nil && usingVLC == vlc ? .on : .off) { [weak self] _ in self?.switchEngine(vlc: vlc) }
+        }
+    }
+    func switchEngine(vlc: Bool) {
+        Self.preferVLC = vlc
+        guard let engine, usingVLC != vlc else { return }
+        pendingTime = max(pendingTime, engine.timeMs); sourceIndex = 0
+        useEngine(vlc: vlc); start(); flash(vlc ? "Плеер VLC" : "Системный плеер")
+    }
+    func updateEngineButton() { engineButton?.configuration?.title = engine == nil ? "Плеер" : usingVLC ? "VLC" : "AVPlayer" }
     func speedMenu() -> UIMenu { UIMenu(title: "Скорость", children: Self.rates.map { r in UIAction(title: rateText(r), state: abs((engine?.rate ?? 1) - r) < 0.01 ? .on : .off) { [weak self] _ in self?.setRate(r) } }) }
     func rateText(_ r: Float) -> String { (r == 1 ? "1" : String(format: "%g", r).replacingOccurrences(of: ".", with: ",")) + "×" }
     func setRate(_ r: Float) { engine?.rate = r; updateNowPlaying(); speedButton.configuration?.title = "Скорость " + rateText(r); speedButton.menu = speedMenu(); scheduleHide() }
@@ -209,7 +226,7 @@ final class PlayerController: UIViewController {
             } catch { showError("Субтитры не загрузились. Повторите запуск или выберите другой перевод."); return }
         }
         guard !isClosing else { return }
-        useEngine(vlc: false)
+        useEngine(vlc: Self.preferVLC)
         start()
     }
     // Смена движка: вид движка ложится под управление, жесты остаются на surface.
@@ -230,7 +247,7 @@ final class PlayerController: UIViewController {
             p.stopped = { [weak self] restored in self?.pipStopped(restored: restored) }
             pip = p
         }
-        engine.rate = rate
+        engine.rate = rate; updateEngineButton()
         engine.view.frame = surface.bounds; engine.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         surface.insertSubview(engine.view, at: 0)
     }
@@ -249,15 +266,16 @@ final class PlayerController: UIViewController {
     func sourceFailed() {
         let alternatives = playback.options[selected].alternatives.count
         pendingTime = max(pendingTime, resumed ? engine.timeMs : 0)
-        if !usingVLC && !engine.failureIsNetwork { useEngine(vlc: true); start() }
-        else if sourceIndex < alternatives { sourceIndex += 1; useEngine(vlc: false); start() }
-        else if !usingVLC { useEngine(vlc: true); start() }
+        let preferred = Self.preferVLC
+        if usingVLC == preferred && !engine.failureIsNetwork { useEngine(vlc: !preferred); start() }
+        else if sourceIndex < alternatives { sourceIndex += 1; useEngine(vlc: preferred); start() }
+        else if usingVLC == preferred { useEngine(vlc: !preferred); start() }
         else { showError("Не удалось воспроизвести этот источник. Выберите другой перевод или качество.") }
     }
     func switchQuality(_ i: Int) {
         selected = i; sourceIndex = 0; qualityButton.configuration?.title = label(playback.options[i].height)
         guard let engine else { return } // субтитры ещё грузятся — серия стартует сразу с выбранным качеством
-        pendingTime = engine.timeMs; useEngine(vlc: false); start()
+        pendingTime = engine.timeMs; useEngine(vlc: Self.preferVLC); start()
     }
     func seek(by delta: Int32) { seek(to: (engine?.timeMs ?? 0) + delta); flash(delta > 0 ? "+10 с" : "−10 с") }
     func seek(to position: Int32) {

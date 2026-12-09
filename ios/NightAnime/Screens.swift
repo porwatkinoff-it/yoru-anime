@@ -599,6 +599,7 @@ struct ShikiRateRow: View {
                     Spacer()
                     Menu {
                         ForEach(ShikiRate.statuses, id: \.0) { s in Button { change { await shiki.setStatus(s.0, for: item) } } label: { if r?.status == s.0 { Label(s.1, systemImage: "checkmark") } else { Text(s.1) } } }
+                        if r != nil { Divider(); Button(role: .destructive) { change { await shiki.removeRate(item) } } label: { Label("Убрать из списка", systemImage: "xmark.circle") } }
                     } label: {
                         HStack(spacing: 4) { Text(r.map { ShikiRate.statusTitle($0.status) + ($0.episodes > 0 && $0.status != "completed" ? " · \($0.episodes) сер." : "") } ?? "Не в списке"); Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)) }
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.progress)

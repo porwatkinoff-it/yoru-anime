@@ -641,8 +641,10 @@ public class MainActivity extends Activity {
  int watchedCount(){int n=0;if(episodes!=null)for(JSONObject e:episodes)if(State.episodes(this).getBoolean("done-"+e.optInt("id"),false))n++;return n;}
  void rateDialog(JSONObject item,Button button){
   ArrayList<String> names=new ArrayList<>();for(String[] s:Shikimori.STATUSES)names.add(s[1]);names.add("Поставить оценку…");
+  boolean listed=Shikimori.rate(this,item)!=null;if(listed)names.add("Убрать из списка");
   new AlertDialog.Builder(this).setTitle("Список Шикимори").setItems(names.toArray(new String[0]),(d,n)->{
    if(n<Shikimori.STATUSES.length){String st=Shikimori.STATUSES[n][0];shikiWrite(button,item,()->Shikimori.setStatus(this,item,st));return;}
+   if(listed&&n==Shikimori.STATUSES.length+1){shikiWrite(button,item,()->Shikimori.removeRate(this,item));return;}
    String[] marks=new String[11];marks[0]="Без оценки";for(int i=1;i<=10;i++)marks[i]="★ "+i;
    int watched=watchedCount();
    new AlertDialog.Builder(this).setTitle("Оценка").setItems(marks,(d2,m)->shikiWrite(button,item,()->Shikimori.setScore(this,item,m,watched))).setNegativeButton("Отмена",null).show();

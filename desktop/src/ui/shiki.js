@@ -237,6 +237,19 @@ export async function setScore(it, n, watched) {
   await write(it, f);
 }
 export const setStatus = (it, status) => acc.signedIn && it.malId > 0 ? write(it, { status }) : null;
+// Метка переноса: что смотрели (последняя серия и досмотрена ли) и что записано на Шикимори.
+// last- приходит синхронизацией: серии, досмотренные на ТВ или телефоне без входа в Шикимори, тоже отправятся.
+const pushStamp = (h, r) => `${S.get('stamp-' + h.id, '')}|${D.lastEpisode(h)}:${D.isDone(D.lastEpisode(h))}|${r?.status || ''}:${r?.episodes || 0}`;
+// Убрать тайтл из списка Шикимори. Перенос из Yoru не вернёт его, пока не будет досмотрена следующая серия.
+export async function removeRate(it) {
+  const old = acc.signedIn && it.malId > 0 && acc.rates[it.malId]; if (!old) return;
+  try {
+    await A().call('DELETE', `/api/v2/user_rates/${old.id}`);
+    delete acc.rates[it.malId]; saveRates(); acc.message = '';
+    const pushed = S.get('shiki-pushed', {}); pushed[it.id] = pushStamp(it, null); S.set('shiki-pushed', pushed);
+  } catch (e) { acc.message = errText(e); }
+  changed();
+}
 // Серия досмотрена: прогресс растёт, «Смотрю» → «Просмотрено» на последней серии вышедшего тайтла.
 export async function episodeDone(it, number) {
   if (!acc.signedIn || !(it?.malId > 0) || !(number > 0)) return;
@@ -254,8 +267,7 @@ async function importLocal(all) {
   try {
     for (const h of D.history().slice(0, 60)) {
       const r0 = acc.rates[h.malId];
-      // last- приходит синхронизацией: серии, досмотренные на ТВ или телефоне без входа в Шикимори, тоже отправятся.
-      const stamp = `${S.get('stamp-' + h.id, '')}|${D.lastEpisode(h)}:${D.isDone(D.lastEpisode(h))}|${r0?.status || ''}:${r0?.episodes || 0}`;
+      const stamp = pushStamp(h, r0);
       if (!all && pushed[h.id] === stamp) continue;
       pushed[h.id] = stamp;
       if (r0 && (r0.status === 'completed' || r0.status === 'rewatching')) continue;
@@ -264,8 +276,8 @@ async function importLocal(all) {
       const old = acc.rates[it.malId];
       if (old && (old.status === 'completed' || old.status === 'rewatching')) continue;
       const done = Math.max(0, ...d.episodes.filter(e => d.regular.has(e.id) && D.isDone(e.id)).map(e => e.number));
+      // Статус ставится только по досмотренным сериям: включённая на секунду серия в «Смотрю» не попадает.
       if (done > 0 && (done > (old?.episodes || 0) || !old || old.status === 'planned')) { await episodeDone(it, done); sent++; }
-      else if (done === 0 && D.lastEpisode(it) && (!old || old.status === 'planned')) { await write(it, { status: 'watching' }); sent++; }
     }
   } finally { S.set('shiki-pushed', pushed); }
   return sent;

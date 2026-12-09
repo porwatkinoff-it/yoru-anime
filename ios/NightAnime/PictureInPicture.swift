@@ -214,14 +214,17 @@ final class VLCEngine: PlaybackEngine {
         let media = VLCMedia(url: url)
         media.addOption(":http-user-agent=NightAnime/1.0")
         media.addOption(":network-caching=1800")
+        // Продолжение с сохранённого места — сразу при открытии, а не перемоткой после старта: после перемотки VLC
+        // показывает картинку раньше, чем догоняет звук.
+        if startAt > 0 { media.addOption(":start-time=\(Double(startAt) / 1000)") }
         #if DEBUG
         // В симуляторе VideoToolbox по умолчанию не работает (нужен аппаратный декодер); так он отдаёт CVPX-кадры, как на iPhone.
         if QA.has("--vt-soft") { media.addOption(":no-videotoolbox-hw-decoder-only") }
         #endif
-        vlc.media = media; waitForFrame(); vlc.play()
+        vlc.media = media; waitForFrame(mute: false); vlc.play()
     }
-    // Звук включается только после первого показанного кадра. При перемотке звук не выключаем:
-    // VLCKit возвращает громкость с задержкой, и после перемотки было тихо секунду-две.
+    // Звук не выключаем ни при старте, ни при перемотке: VLCKit возвращает громкость с задержкой, и звук
+    // отставал от картинки на секунду. Синхронизацию звука и видео VLC держит сам.
     private func waitForFrame(mute: Bool = true) {
         let wasMuted = waiting && (vlc.audio?.volume ?? 100) == 0
         waiting = true; baseline = vlc.time.intValue; waitStarted = Date()
@@ -236,7 +239,8 @@ final class VLCEngine: PlaybackEngine {
         if vlc.isPlaying {
             if !applied && length > 0 {
                 applied = true
-                if startAt > 0 && startAt < length - 60_000 { seek(to: startAt) }
+                // Место сохранили у самого конца серии — начинаем сначала (start-time уже применён при открытии).
+                if startAt > 0 && startAt >= length - 60_000 { seek(to: 0) }
             }
             if let file = subtitleFile, !subAttached { subAttached = vlc.addPlaybackSlave(file, type: .subtitle, enforce: true) == 0 }
         }

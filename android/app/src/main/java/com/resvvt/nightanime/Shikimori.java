@@ -297,6 +297,17 @@ final class Shikimori {
   write(c,item,f);
  }
  static void setStatus(Context c,JSONObject item,String status)throws Exception{write(c,item,new JSONObject().put("status",status));}
+ // Метка переноса: что смотрели (последняя серия и досмотрена ли) и что записано на Шикимори.
+ // last- приходит синхронизацией: серии, досмотренные на другом устройстве без входа в Шикимори, тоже отправятся.
+ static String pushStamp(Context c,int sid,Rate r){int last=State.episodes(c).getInt("last-"+sid,0);return State.episodes(c).getLong("stamp-"+sid,0)+"|"+last+":"+done(c,last)+"|"+(r==null?"":r.status+":"+r.episodes);}
+ // Убрать тайтл из списка Шикимори. Перенос из Yoru не вернёт его, пока не будет досмотрена следующая серия.
+ static void removeRate(Context c,JSONObject item)throws Exception{
+  Rate old=rate(c,item);if(!signedIn(c)||old==null||old.id<=0)return;
+  call(c,"DELETE","/api/v2/user_rates/"+old.id,null);
+  synchronized(lock){rates(c).remove(old.mal);}saveRates(c);message="";
+  SharedPreferences p=prefs(c);JSONObject pushed;try{pushed=new JSONObject(p.getString("pushed","{}"));}catch(Exception e){pushed=new JSONObject();}
+  int sid=item.optInt("id");if(sid>0){pushed.put(""+sid,pushStamp(c,sid,null));p.edit().putString("pushed",pushed.toString()).apply();}
+ }
  static void write(Context c,JSONObject item,JSONObject fields)throws Exception{
   int mal=item.optInt("myAnimeListId");Rate old=rate(c,item);Object res;
   if(old!=null)res=call(c,"PUT","/api/v2/user_rates/"+old.id,new JSONObject().put("user_rate",fields));
@@ -334,9 +345,7 @@ final class Shikimori {
   try{
    for(int i=0;i<history.length()&&i<60;i++){JSONObject item=history.optJSONObject(i);int sid=item.optInt("id");if(sid==0)continue;
     Rate r=rate(c,item);
-    // last- приходит синхронизацией: серии, досмотренные на другом устройстве без входа в Шикимори, тоже отправятся.
-    int last=State.episodes(c).getInt("last-"+sid,0);
-    String stamp=State.episodes(c).getLong("stamp-"+sid,0)+"|"+last+":"+done(c,last)+"|"+(r==null?"":r.status+":"+r.episodes);
+    String stamp=pushStamp(c,sid,r);
     if(!all&&stamp.equals(pushed.optString(""+sid)))continue;
     pushed.put(""+sid,stamp);
     if(r!=null&&("completed".equals(r.status)||"rewatching".equals(r.status)))continue;
@@ -344,10 +353,9 @@ final class Shikimori {
     if(full.optInt("myAnimeListId")<=0)continue;
     r=rate(c,full);
     List<Integer> reg=State.regular(eps);int done=0;for(JSONObject e:eps)if(reg.contains(e.optInt("id"))&&done(c,e.optInt("id")))done=Math.max(done,(int)e.optDouble("episodeInt"));
-    boolean started=State.episodes(c).getInt("last-"+sid,0)!=0;
     try{
+     // Статус ставится только по досмотренным сериям: включённая на секунду серия в «Смотрю» не попадает.
      if(done>0&&(r==null||done>r.episodes||"planned".equals(r.status))){episodeDone(c,full,done);sent++;}
-     else if(done==0&&started&&(r==null||"planned".equals(r.status))){write(c,full,new JSONObject().put("status","watching"));sent++;}
     }catch(Exception e){message=e.getMessage();pushed.remove(""+sid);}
    }
   }catch(JSONException ignored){}
