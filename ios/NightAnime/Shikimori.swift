@@ -305,7 +305,10 @@ struct ShikiRate: Identifiable, Codable, Equatable {
             userId = 1; nickname = "demo"; tokens = ["access_token": "demo", "expires_at": 9e12]
             let a: [[String: Any]] = [["id": 1, "score": 10, "status": "completed", "episodes": 28, "updated_at": "2026-11-10", "anime": ["id": 52991, "russian": "Провожающая в последний путь Фрирен", "name": "Sousou no Frieren", "kind": "tv", "episodes": 28, "score": "9.25", "image": ["original": "/system/animes/original/52991.jpg"]]],
                                       ["id": 2, "score": 0, "status": "watching", "episodes": 3, "updated_at": "2026-11-15", "anime": ["id": 59978, "russian": "Провожающая в последний путь Фрирен 2", "name": "Sousou no Frieren 2nd Season", "kind": "tv", "episodes": 10, "score": "8.9", "image": ["original": "/system/animes/original/59978.jpg"]]],
-                                      ["id": 3, "score": 9, "status": "completed", "episodes": 64, "updated_at": "2026-10-01", "anime": ["id": 5114, "russian": "Стальной алхимик: Братство", "name": "Fullmetal Alchemist: Brotherhood", "kind": "tv", "episodes": 64, "score": "9.1", "image": ["original": "/system/animes/original/5114.jpg"]]]]
+                                      ["id": 3, "score": 9, "status": "completed", "episodes": 64, "updated_at": "2026-10-01", "anime": ["id": 5114, "russian": "Стальной алхимик: Братство", "name": "Fullmetal Alchemist: Brotherhood", "kind": "tv", "episodes": 64, "score": "9.1", "image": ["original": "/system/animes/original/5114.jpg"]]],
+                                      ["id": 4, "score": 0, "status": "planned", "episodes": 0, "updated_at": "2026-09-01", "anime": ["id": 30001, "russian": "Запланировано", "name": "Planned", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]],
+                                      ["id": 5, "score": 0, "status": "on_hold", "episodes": 4, "updated_at": "2026-09-02", "anime": ["id": 30002, "russian": "Отложено", "name": "On hold", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]],
+                                      ["id": 6, "score": 0, "status": "dropped", "episodes": 2, "updated_at": "2026-09-03", "anime": ["id": 30003, "russian": "Брошено", "name": "Dropped", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]]]
             rates = Dictionary(a.compactMap(ShikiRate.init).map { ($0.malId, $0) }, uniquingKeysWith: { a, _ in a })
         }
         #endif
@@ -352,7 +355,16 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         userId = uid; nickname = o["nickname"] as? String ?? ""
         UserDefaults.standard.set(uid, forKey: "shiki-user"); UserDefaults.standard.set(nickname, forKey: "shiki-nick")
     }
-    func rate(_ item: AnimeItem) -> ShikiRate? { item.malId > 0 ? rates[item.malId] : nil }
+    func rate(_ item: AnimeItem) -> ShikiRate? {
+        #if DEBUG
+        // Проверка вида плиток на настоящем каталоге: статус каждой карточки берётся из её id.
+        if QA.has("--shiki-demo-all"), item.malId > 0, item.malId % 7 > 0 {
+            let s = ["completed", "watching", "rewatching", "planned", "on_hold", "dropped"][item.malId % 7 - 1]
+            return ShikiRate(["id": item.malId, "status": s, "score": 0, "episodes": 0, "anime": ["id": item.malId, "russian": item.title, "name": item.subtitle]])
+        }
+        #endif
+        return item.malId > 0 ? rates[item.malId] : nil
+    }
     var list: [ShikiRate] { rates.values.sorted { $0.updated > $1.updated } }
 
     // Весь список пользователя (до 5000 записей за раз хватает с запасом).

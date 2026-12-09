@@ -73,6 +73,11 @@ body.keys .kf:not(.card) { outline: 3px solid var(--accent); outline-offset: 3px
 body.keys .card.kf .poster { transform: translateY(-4px) scale(1.06); box-shadow: 0 14px 32px rgba(0,0,0,.5), 0 0 0 3px var(--accent); }
 body.keys .card.kf .t { color: var(--accent); }
 .card .t { font-weight: 600; font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Плитка со статусом (Шикимори у аниме, закладка MangaLib у манги): подложка цвета статуса и уголок со значком. */
+.card.st { background: #1a2130; background: color-mix(in srgb, var(--st) 34%, #0f131b); border-radius: calc(var(--radius) + 6px); padding: 6px 6px 9px; margin: -6px; }
+.card.st .s { color: rgba(237,244,255,.72); }
+.st-mark { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; background: linear-gradient(135deg, transparent 50%, var(--st) 50.5%); pointer-events: none; }
+.st-mark svg { position: absolute; right: 5px; bottom: 5px; width: 17px; height: 17px; fill: none; color: #fff; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .card .s { color: var(--muted); font-size: 12.5px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .score { position: absolute; top: 8px; left: 8px; padding: 3px 7px; border-radius: 8px; background: rgba(8, 12, 20, .86); font-weight: 700; font-size: 12px; }
 .score.high { color: var(--score-high); } .score.mid { color: var(--score-mid); } .score.low { color: var(--score-low); }
@@ -262,6 +267,9 @@ body.keys .card.kf .t { color: var(--accent); }
 .menu .mh { color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; padding: 8px 10px 4px; }
 .menu button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 9px; text-align: left; }
 .menu button:hover { background: rgba(255,255,255,.08); }
+.menu.eps { min-width: 260px; max-width: 360px; }
+.menu .ep-done { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.menu.eps button.on .ep-done { display: none; }
 .menu button.on::after { content: "✓"; margin-left: auto; color: var(--progress); font-weight: 700; }
 .menu .delay { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
 .menu .delay button { width: 36px; justify-content: center; background: rgba(255,255,255,.07); }

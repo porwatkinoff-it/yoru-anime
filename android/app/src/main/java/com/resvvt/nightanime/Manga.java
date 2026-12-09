@@ -179,7 +179,7 @@ final class Manga {
  static void libExchange(Context c,String code,String verifier)throws Exception{
   Object j=lib(c,"POST","/auth/oauth/token",new JSONObject().put("grant_type","authorization_code").put("client_id","1").put("redirect_uri",REDIRECT).put("code_verifier",verifier).put("code",code),false);
   if(!(j instanceof JSONObject)||!store(c,(JSONObject)j))throw new Fail("MangaLib не выдал вход. Попробуйте ещё раз.");
-  try{JSONObject d=data(lib(c,"GET","/auth/me",null,true));if(d!=null)prefs(c).edit().putString("mangalib-name",d.optString("username",d.optString("name","Аккаунт"))).apply();}catch(Exception ignored){}
+  try{JSONObject d=data(lib(c,"GET","/auth/me",null,true));if(d!=null)prefs(c).edit().putString("mangalib-name",d.optString("username",d.optString("name","Аккаунт"))).apply();}catch(Exception ignored){}Marks.refresh(c,true,null);
  }
  static synchronized void libLogout(Context c){tokens=null;tokensLoaded=true;secure(c).edit().clear().apply();prefs(c).edit().remove("mangalib-name").apply();}
 
@@ -277,6 +277,40 @@ final class Manga {
 
  // ───────────── Чтение: позиции, прочитанные главы, недавние ─────────────
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("manga",0);}
+
+ // Папки закладок MangaLib («Читаю», «В планах», «Прочитано»… и свои) с цветами сайта — для цветных плиток.
+ // Берутся не чаще раза в 10 минут и хранятся между запусками; done вызывается в главном потоке.
+ static final class Marks{
+  static JSONObject saved;static volatile boolean busy;
+  static final ExecutorService work=Executors.newSingleThreadExecutor();
+  static synchronized JSONObject saved(Context c){if(saved==null)try{saved=new JSONObject(prefs(c).getString("ml-marks","{}"));}catch(Exception e){saved=new JSONObject();}return saved;}
+  static MainActivity.Mark mark(Context c,JSONObject m){
+   if(!LIB.equals(m.optString("source")))return null;JSONObject s=saved(c),items=s.optJSONObject("items"),folders=s.optJSONObject("folders");
+   if(items==null||folders==null)return null;JSONObject f=folders.optJSONObject(items.optString(m.optString("key"),"-"));if(f==null)return null;
+   String n=f.optString("name").toLowerCase(java.util.Locale.ROOT);int color;try{color=android.graphics.Color.parseColor(f.optString("color"));}catch(Exception e){color=0xff7c8aa0;}
+   String icon=n.startsWith("чита")?"play":n.contains("план")?"clock":n.contains("прочит")?"check":n.contains("брош")||f.optBoolean("abandoned")?"cross":n.contains("отлож")?"pause":n.contains("любим")?"heart":n.contains("перечит")?"repeat":"bookmark";
+   return new MainActivity.Mark(color|0xff000000,icon,"MangaLib: "+f.optString("name"));
+  }
+  static void refresh(Context c,boolean force,Runnable done){
+   if(busy||(!force&&System.currentTimeMillis()-saved(c).optLong("at")<600_000))return;busy=true;Context app=c.getApplicationContext();
+   work.execute(()->{try{
+    JSONObject out=new JSONObject();
+    if(libLogged(app)){
+     JSONObject me=(JSONObject)lib(app,"GET","/auth/me",null,true);int user=me.optJSONObject("data")==null?0:me.optJSONObject("data").optInt("id");if(user<=0)return;
+     JSONObject folders=new JSONObject(),items=new JSONObject();JSONArray fa=((JSONObject)lib(app,"GET","/bookmarks/folder/"+user,null,true)).optJSONArray("data");
+     for(int i=0;fa!=null&&i<fa.length();i++){JSONObject f=fa.optJSONObject(i);if(f==null||!f.has("id"))continue;folders.put(""+f.optInt("id"),new JSONObject().put("name",f.optString("name")).put("color",f.optString("color")).put("abandoned",f.optBoolean("is_abandoned")));}
+     for(java.util.Iterator<String> it=folders.keys();it.hasNext();){String id=it.next();
+      for(int page=1;page<=60;page++){JSONObject j=(JSONObject)lib(app,"GET","/bookmarks",null,true,"status",id,"user_id",""+user,"sort_by","name","sort_type","asc","page",""+page);
+       JSONArray a=j.optJSONArray("data");int added=0;
+       for(int k=0;a!=null&&k<a.length();k++){JSONObject b=a.optJSONObject(k);if(b==null)continue;JSONObject md=b.optJSONObject("media");String slug=md!=null?md.optString("slug_url"):b.optString("slug_url");if(!slug.isEmpty()&&!id.equals(items.optString(slug))){items.put(slug,id);added++;}}
+       JSONObject meta=j.optJSONObject("meta");if(added==0||(meta!=null&&meta.has("has_next_page")&&!meta.optBoolean("has_next_page")))break;}}
+     out.put("at",System.currentTimeMillis()).put("folders",folders).put("items",items);
+    }
+    synchronized(Marks.class){saved=out;}prefs(app).edit().putString("ml-marks",out.toString()).apply();
+    if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);
+   }catch(Exception ignored){}finally{busy=false;}});
+  }
+ }
  static String source(Context c){return prefs(c).getString("source",LIB);}
  static void setSource(Context c,String s){prefs(c).edit().putString("source",s).apply();}
  static ArrayList<JSONObject> recent(Context c){try{return list(new JSONArray(prefs(c).getString("recent","[]")));}catch(JSONException e){return new ArrayList<>();}}

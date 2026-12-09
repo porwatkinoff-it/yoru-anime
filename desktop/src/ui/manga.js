@@ -3,6 +3,7 @@
 import { esc, toast, push, modal, plural } from './app.js';
 import * as D from './data.js';
 import * as Acc from './account.js';
+import { markHTML, markAttrs, applyMark } from './marks.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const M = () => window.yoru.manga;
@@ -180,7 +181,41 @@ const cover = (src, cls = '') => src ? `<img class="${cls}" src="${esc(imgURL(sr
 function card(m, sub, progressFrac) {
   keep(m);
   const p = progressFrac != null ? `<div class="progress"><i style="width:${Math.round(progressFrac * 100)}%"></i></div>` : '';
-  return `<button class="card" data-manga="${esc(mid(m))}"><div class="poster">${cover(m.cover)}${p}</div><div class="t">${esc(m.title || 'Манга')}</div><div class="s">${esc(sub ?? m.meta ?? m.subtitle ?? '')}</div></button>`;
+  const mk = libMark(m);
+  return `<button class="card${markAttrs(mk)}" data-manga="${esc(mid(m))}"><div class="poster">${cover(m.cover)}${p}${markHTML(mk)}</div><div class="t">${esc(m.title || 'Манга')}</div><div class="s">${esc(sub ?? m.meta ?? m.subtitle ?? '')}</div></button>`;
+}
+// ---------- Закладки MangaLib ----------
+// Папки «Читаю», «В планах», «Прочитано»… (и свои) с цветами MangaLib: карточка манги красится по папке.
+// Список берётся с сайта не чаще раза в 10 минут и хранится между запусками.
+let marks = S.get('ml-marks', null), marksBusy = null;
+const FOLDER_ICONS = [[/^чита/i, 'play'], [/план/i, 'clock'], [/прочит/i, 'check'], [/брош/i, 'cross'], [/отлож/i, 'pause'], [/любим/i, 'heart'], [/пере(чит|смотр)/i, 'repeat']];
+function libMark(m) {
+  const f = m.source === 'mangalib' && marks ? marks.folders[marks.items[m.key]] : null;
+  if (!f) return null;
+  return { color: f.color, icon: (FOLDER_ICONS.find(([re]) => re.test(f.name)) || [0, f.abandoned ? 'cross' : 'bookmark'])[1], title: 'MangaLib: ' + f.name };
+}
+const paintLibMarks = () => document.querySelectorAll('.card[data-manga^="mangalib:"]').forEach(c => applyMark(c, libMark({ source: 'mangalib', key: c.dataset.manga.slice(9) })));
+export function refreshLibMarks(force = false) {
+  if (!available() || marksBusy || (!force && marks && Date.now() - marks.at < 10 * 60e3)) return marksBusy;
+  return marksBusy = (async () => {
+    try {
+      const s = await M().libStatus().catch(() => ({ logged: false }));
+      if (!s.logged) { if (marks) { marks = null; S.del('ml-marks'); paintLibMarks(); } return; }
+      const user = (await M().lib('/auth/me', []))?.data?.id;
+      if (!(user > 0)) return;
+      const folders = {}, items = {};
+      for (const f of (await M().lib(`/bookmarks/folder/${user}`, []))?.data || []) if (f?.id != null) folders[f.id] = { name: String(f.name || ''), color: String(f.color || ''), abandoned: !!f.is_abandoned };
+      for (const id of Object.keys(folders)) {
+        for (let page = 1; page <= 60; page++) {
+          const j = await M().lib('/bookmarks', [['status', id], ['user_id', String(user)], ['sort_by', 'name'], ['sort_type', 'asc'], ['page', String(page)]]);
+          let added = 0;
+          for (const b of j?.data || []) { const slug = b?.media?.slug_url || b?.slug_url; if (slug && items[slug] !== +id) { items[slug] = +id; added++; } }
+          if (!added || j?.meta?.has_next_page === false) break;
+        }
+      }
+      marks = { at: Date.now(), folders, items }; S.set('ml-marks', marks); paintLibMarks();
+    } catch {} finally { marksBusy = null; }
+  })();
 }
 // Карточка для общего поиска на вкладке «Поиск».
 export const cardHTML = m => card(m);
@@ -201,6 +236,7 @@ function continueShelf() {
 // ---------- Каталог ----------
 export function MangaHome(r, alive, main) {
   r.source ??= S.get('m-source', 'mangalib'); r.query ??= '';
+  refreshLibMarks();
   const page = document.createElement('div'); page.className = 'page'; main.append(page);
   page.innerHTML = `<div class="page-head"><h1>Манга</h1></div>
     <div class="seg big" id="src">${SOURCES.map(([k, t]) => `<button data-src="${k}" class="${r.source === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -238,6 +274,7 @@ export function MangaHome(r, alive, main) {
 // ---------- Моя манга: история и скачанное ----------
 export function MangaMine(r, alive, main) {
   r.part ??= 'history';
+  refreshLibMarks();
   const page = document.createElement('div'); page.className = 'page'; main.append(page);
   const draw = () => {
     const tabs = `<div class="page-head"><h1>Моя манга</h1></div><div class="tabs"><button data-part="history" class="${r.part === 'history' ? 'on' : ''}">История</button><button data-part="saved" class="${r.part === 'saved' ? 'on' : ''}">Скачанное</button></div>`;
@@ -455,10 +492,10 @@ export async function AccountPanels(host, alive) {
     if (!alive()) return;
     lib.innerHTML = `<h2>MangaLib</h2>` + (s.logged ? `<div class="kv"><span>Аккаунт</span><b>${esc(s.name || 'Вход выполнен')}</b></div><div class="actions" style="margin-top:16px"><button class="btn" data-a="out">Выйти</button></div>`
       : `<p>Без входа MangaLib скрывает часть тайтлов и глав. Вход откроется в окне сайта: там вводится логин и пароль, или можно войти через VK и Яндекс. Приложение хранит только ключ входа.</p><p class="error" hidden></p><div class="actions"><button class="btn primary" data-a="in">Войти в MangaLib</button><button class="btn" data-a="in" data-p="vkontakte">Через VK</button><button class="btn" data-a="in" data-p="yandex">Через Яндекс</button></div>`);
-    $('[data-a=out]', lib)?.addEventListener('click', async () => { if (!await Acc.askLogout('mangalib', 'MangaLib')) return; await M().libLogout(); toast('Вы вышли из MangaLib'); drawLib(); });
+    $('[data-a=out]', lib)?.addEventListener('click', async () => { if (!await Acc.askLogout('mangalib', 'MangaLib')) return; await M().libLogout(); toast('Вы вышли из MangaLib'); drawLib(); refreshLibMarks(true); });
     lib.querySelectorAll('[data-a=in]').forEach(btn => btn.addEventListener('click', async e => {
       const b = e.target.closest('button'); lib.querySelectorAll('[data-a=in]').forEach(x => { x.disabled = true; }); b.textContent = 'Окно входа открыто…';
-      try { const name = await M().libLogin(b.dataset.p); toast(name ? `Вы вошли в MangaLib как ${name}` : 'Вы вошли в MangaLib'); }
+      try { const name = await M().libLogin(b.dataset.p); toast(name ? `Вы вошли в MangaLib как ${name}` : 'Вы вошли в MangaLib'); refreshLibMarks(true); }
       catch (err) { if (alive()) { const p = $('.error', lib); p.textContent = errText(err); p.hidden = false; } }
       if (alive()) drawLib();
     }));

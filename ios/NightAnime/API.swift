@@ -94,7 +94,9 @@ struct Translation: Identifiable {
     }
 }
 struct VideoOption: Identifiable { let id: String; let url: URL; let height: Int; var alternatives: [URL] = [] }
-struct Playback: Identifiable { let id = UUID(); let options: [VideoOption]; let subtitles: URL?; let title: String; let key: String; var episodeId = 0; var hasNext = false; var offline = false; var poster: String? = nil }
+// Серия для кнопки «Серии» в плеере.
+struct EpisodeChoice: Hashable { let id: Int; let title: String; let done: Bool }
+struct Playback: Identifiable { var episodes: [EpisodeChoice] = []; let id = UUID(); let options: [VideoOption]; let subtitles: URL?; let title: String; let key: String; var episodeId = 0; var hasNext = false; var offline = false; var poster: String? = nil }
 struct APIError: LocalizedError { let message: String; var errorDescription: String? { message } }
 enum Vault {
     static let service = "com.resvvt.nightanime"
@@ -409,7 +411,7 @@ enum Fixtures {
         titles.enumerated().map { i, t in
             let poster = i == 5 ? "poster-wide.png" : "poster\(i % 5 + 1).png"
             let file = URL(fileURLWithPath: dir).appendingPathComponent(poster).absoluteString
-            return AnimeItem(["id": 9000 + i, "titles": ["ru": t], "typeTitle": i % 3 == 0 ? "ТВ сериал" : "ONA", "year": 2020 + i % 7, "season": "Осень \(2020 + i % 7)", "myAnimeListScore": [9.04, 8.71, 7.9, 8.6, 6.2, 8.88, 5.9, 8.2, 7.4, 8.1][i], "posterUrlSmall": file, "posterUrl": file,
+            return AnimeItem(["id": 9000 + i, "titles": ["ru": t], "typeTitle": i % 3 == 0 ? "ТВ сериал" : "ONA", "year": 2020 + i % 7, "season": "Осень \(2020 + i % 7)", "myAnimeListScore": [9.04, 8.71, 7.9, 8.6, 6.2, 8.88, 5.9, 8.2, 7.4, 8.1][i], "posterUrlSmall": file, "posterUrl": file, "myAnimeListId": [52991, 59978, 5114, 30001, 30002, 30003, 0, 0, 0, 0][i],
                               "genres": [["id": 1, "title": "Экшен"], ["id": 10, "title": "Фэнтези"], ["id": 22, "title": "Романтика"]].prefix(1 + i % 3).map { $0 }])
         }
     }
