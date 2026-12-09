@@ -22,7 +22,9 @@ import CoreImage.CIFilterBuiltins
     var qaPlayback: Playback? {
         #if DEBUG
         guard let file = QA.value("--player-file") else { return nil }
-        return Playback(options: [VideoOption(id: "qa", url: URL(fileURLWithPath: file), height: 1080)], subtitles: QA.value("--player-subs").map { URL(fileURLWithPath: $0) }, title: "Проверка плеера · ONA 1 серия", key: "qa-player", hasNext: true)
+        var p = Playback(options: [VideoOption(id: "qa", url: URL(fileURLWithPath: file), height: 1080)], subtitles: QA.value("--player-subs").map { URL(fileURLWithPath: $0) }, title: "Проверка плеера · ONA 1 серия", key: "qa-player", hasNext: true)
+        if QA.has("--player-episodes") { p.episodes = (1...12).map { EpisodeChoice(id: $0, title: "\($0) серия", done: $0 < 4) } }
+        return p
         #else
         return nil
         #endif
