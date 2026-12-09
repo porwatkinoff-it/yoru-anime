@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
   c.addView(m,new LinearLayout.LayoutParams(width,-2));
   c.setOnFocusChangeListener((v,f)->{ring.setVisibility(f?View.VISIBLE:View.INVISIBLE);if(f&&tv)unclip(v);v.animate().scaleX(f&&tv?1.06f:1).scaleY(f&&tv?1.06f:1).setDuration(130).start();if(f&&tv)scrollIntoView(v);});
   c.setOnClickListener(v->openDetail(item,resume));
-  if(item.optInt("myAnimeListId")>0){Runnable mk=()->applyMark(c,frame,shikiMark(Shikimori.rate(this,item)));mk.run();live(c,mk);}
+  State.withMal(this,item);if(item.optInt("myAnimeListId")>0){Runnable mk=()->applyMark(c,frame,shikiMark(Shikimori.rate(this,item)));mk.run();live(c,mk);}
   return c;
  }
  // ───────────── Плитки со статусом ─────────────
@@ -658,7 +658,7 @@ public class MainActivity extends Activity {
  }
  void detailScreen(JSONObject item){
   boolean resume=autoResume;autoResume=false;int gen0=generation;
-  LinearLayout body=page();current=item;episodes=null;
+  State.withMal(this,item);LinearLayout body=page();current=item;episodes=null;
   int top=tv?dp(250):dp(300);
   FrameLayout head=new FrameLayout(this);body.addView(head,new LinearLayout.LayoutParams(-1,top));
   head.addView(backdrop(item,top),new FrameLayout.LayoutParams(-1,top));head.addView(shade(),new FrameLayout.LayoutParams(-1,top));

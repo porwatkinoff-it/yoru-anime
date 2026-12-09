@@ -29,8 +29,15 @@ final class State {
  static JSONArray list(Context c,String key){try{return new JSONArray(library(c).getString(key,"[]"));}catch(Exception e){return new JSONArray();}}
  // Записи истории и избранного из старых версий сохранены без myAnimeListId — без него нет плитки статуса и отправки
  // на Шикимори. Дописываем номер, когда загрузилась карточка аниме; синхронизация разнесёт его по устройствам.
+ // Номер на Шикимори, запомненный этим устройством: записи истории с устройств на старых версиях приходят без него.
+ static SharedPreferences malIds(Context c){return c.getSharedPreferences("mal-ids",Context.MODE_PRIVATE);}
+ static JSONObject withMal(Context c,JSONObject item){
+  if(item!=null&&item.optInt("myAnimeListId")<=0){int m=malIds(c).getInt(""+item.optInt("id"),0);if(m>0)try{item.put("myAnimeListId",m);}catch(JSONException ignored){}}
+  return item;
+ }
  static synchronized void healMal(Context c,int id,int mal){
   if(id<=0||mal<=0)return;
+  if(malIds(c).getInt(""+id,0)!=mal)malIds(c).edit().putInt(""+id,mal).apply();
   for(String k:new String[]{"history","favorites"}){JSONArray a=list(c,k);boolean changed=false;
    for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null&&o.optInt("id")==id&&o.optInt("myAnimeListId")<=0)try{o.put("myAnimeListId",mal);changed=true;}catch(JSONException ignored){}}
    if(changed)saveList(c,k,a,now());}
