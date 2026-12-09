@@ -311,7 +311,7 @@ final class Shikimori {
  }
 
  // Полная карточка и серии с Anime 365 (без трейлеров — их отсекает State.regular).
- static JSONObject details(Context c,int id)throws Exception{return (JSONObject)Api.get(c,"series/"+id,Api.params(),false);}
+ static JSONObject details(Context c,int id)throws Exception{JSONObject d=(JSONObject)Api.get(c,"series/"+id,Api.params(),false);State.healMal(c,id,d.optInt("myAnimeListId"));return d;}
  static List<JSONObject> episodes(JSONObject d){List<JSONObject> l=new ArrayList<>();JSONArray a=d.optJSONArray("episodes");if(a!=null)for(int i=0;i<a.length();i++){JSONObject e=a.optJSONObject(i);if(e!=null&&e.optInt("isActive",1)==1)l.add(e);}l.sort(Comparator.comparingDouble(e->e.optDouble("episodeInt")));return l;}
  static boolean done(Context c,int ep){return State.episodes(c).getBoolean("done-"+ep,false);}
  // Серию досмотрели в плеере: отправляем номер, если это обычная серия (не трейлер и не спецвыпуск).
@@ -334,7 +334,9 @@ final class Shikimori {
   try{
    for(int i=0;i<history.length()&&i<60;i++){JSONObject item=history.optJSONObject(i);int sid=item.optInt("id");if(sid==0)continue;
     Rate r=rate(c,item);
-    String stamp=State.episodes(c).getLong("stamp-"+sid,0)+"|"+(r==null?"":r.status+":"+r.episodes);
+    // last- приходит синхронизацией: серии, досмотренные на другом устройстве без входа в Шикимори, тоже отправятся.
+    int last=State.episodes(c).getInt("last-"+sid,0);
+    String stamp=State.episodes(c).getLong("stamp-"+sid,0)+"|"+last+":"+done(c,last)+"|"+(r==null?"":r.status+":"+r.episodes);
     if(!all&&stamp.equals(pushed.optString(""+sid)))continue;
     pushed.put(""+sid,stamp);
     if(r!=null&&("completed".equals(r.status)||"rewatching".equals(r.status)))continue;

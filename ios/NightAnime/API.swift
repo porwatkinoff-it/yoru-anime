@@ -244,7 +244,20 @@ enum Vault {
         let regular = Episode.regular(all)
         let episodes = all.sorted { (regular.contains($0.id) ? 0 : 1, $0.number) < (regular.contains($1.id) ? 0 : 1, $1.number) }  // трейлеры и спецвыпуски — в конце
         if !d.isEmpty { rememberEpisodes(item.id, episodes) }
-        return (d.isEmpty ? item : AnimeItem(d), episodes)
+        let full = d.isEmpty ? item : AnimeItem(d)
+        healMal(item.id, full.malId)
+        return (full, episodes)
+    }
+    // Записи истории и избранного из старых версий сохранены без myAnimeListId — без него нет плитки статуса
+    // и отправки на Шикимори. Дописываем номер, когда открылась карточка; синхронизация разнесёт его по устройствам.
+    func healMal(_ id: Int, _ mal: Int) {
+        guard mal > 0 else { return }
+        func fix(_ list: [AnimeItem]) -> [AnimeItem]? {
+            guard list.contains(where: { $0.id == id && $0.malId == 0 }) else { return nil }
+            return list.map { o in guard o.id == id, o.malId == 0 else { return o }; var v = o.object; v["myAnimeListId"] = mal; return AnimeItem(v) }
+        }
+        if let h = fix(history) { history = h; save("history", h) }
+        if let f = fix(favorites) { favorites = f; save("favorites", f) }
     }
     // «Серии» без трейлеров и спецвыпусков (SP). Досмотренным считается аниме, у которого просмотрена
     // последняя из вышедших серий — пропущенные в начале не мешают. Тогда оно уходит из «Продолжить просмотр».
