@@ -111,7 +111,9 @@ async fn refresh(y: &Yoru, m: &Manga, used: &str) -> bool {
 
 #[tauri::command]
 pub async fn manga_lib(y: State<'_, Yoru>, m: State<'_, Manga>, path: String, query: Vec<(String, String)>) -> Result<Value, String> {
-    if !path.starts_with("/manga") || path.contains("..") { return Err("Неверный запрос".into()); }
+    // Каталог и только чтение закладок пользователя (папки и их содержимое) для цветных плиток.
+    let bookmarks = path == "/bookmarks" || path == "/auth/me" || path.strip_prefix("/bookmarks/folder/").is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
+    if !(path.starts_with("/manga") || bookmarks) || path.contains("..") { return Err("Неверный запрос".into()); }
     lib_call(&y, &m, "GET", &path, &query, None, true).await
 }
 

@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
   if(getIntent().getBooleanExtra("development_tv_layout",false))tv=true;
   Downloads.testUrl=getIntent().getStringExtra("development_download_url");
   if(getIntent().getBooleanExtra("development_no_tv_sync",false))Sync.off=true;
+  if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("development_shiki_demo",false))Shikimori.demo=true;
   getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
   manga=new MangaUi(this);Manga.Comx.attach(this);
@@ -282,7 +283,46 @@ public class MainActivity extends Activity {
   c.addView(m,new LinearLayout.LayoutParams(width,-2));
   c.setOnFocusChangeListener((v,f)->{ring.setVisibility(f?View.VISIBLE:View.INVISIBLE);if(f&&tv)unclip(v);v.animate().scaleX(f&&tv?1.06f:1).scaleY(f&&tv?1.06f:1).setDuration(130).start();if(f&&tv)scrollIntoView(v);});
   c.setOnClickListener(v->openDetail(item,resume));
+  if(item.optInt("myAnimeListId")>0){Runnable mk=()->applyMark(c,frame,shikiMark(Shikimori.rate(this,item)));mk.run();live(c,mk);}
   return c;
+ }
+ // ───────────── Плитки со статусом ─────────────
+ // Как на Шикимори: карточка подкрашена цветом статуса, в углу постера — уголок со значком.
+ // Аниме — статус в списке Шикимори, манга — папка закладок MangaLib (Manga.Marks).
+ static final class Mark{final int color;final String icon,title;Mark(int color,String icon,String title){this.color=color;this.icon=icon;this.title=title;}}
+ static Mark shikiMark(Shikimori.Rate r){
+  if(r==null||r.status==null)return null;String t="Шикимори: "+Shikimori.statusTitle(r.status);
+  switch(r.status){case "completed":return new Mark(0xff3fa043,"check",t);case "watching":return new Mark(0xff6b5ce7,"play",t);case "rewatching":return new Mark(0xff6b5ce7,"repeat",t);
+   case "planned":return new Mark(0xff2f86d6,"clock",t);case "on_hold":return new Mark(0xfff0932b,"pause",t);case "dropped":return new Mark(0xffe0453a,"cross",t);default:return null;}
+ }
+ static int blend(int a,int b,float t){int r=(int)(((a>>16)&255)*t+((b>>16)&255)*(1-t)),g=(int)(((a>>8)&255)*t+((b>>8)&255)*(1-t)),bl=(int)((a&255)*t+(b&255)*(1-t));return 0xff000000|(r<<16)|(g<<8)|bl;}
+ // Подложка чуть шире карточки (рисуется за её краями), поэтому раскладка сетки и полок не меняется.
+ void applyMark(LinearLayout card,FrameLayout frame,Mark m){
+  View old=frame.findViewWithTag("st-mark");if(old!=null)frame.removeView(old);
+  if(m==null){card.setBackground(null);return;}
+  card.setBackground(new android.graphics.drawable.InsetDrawable(bg(blend(m.color,0xff0f131b,0.34f),16),-dp(6),-dp(2),-dp(6),-dp(2)));
+  StatusCorner s=new StatusCorner(this,m.color,m.icon);s.setTag("st-mark");s.setContentDescription(m.title);
+  frame.addView(s,Math.max(0,frame.getChildCount()-1),new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.BOTTOM|Gravity.END));
+ }
+ static final class StatusCorner extends View{
+  final int color;final String icon;final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);final android.graphics.Path path=new android.graphics.Path();
+  StatusCorner(Context c,int color,String icon){super(c);this.color=color;this.icon=icon;}
+  @Override protected void onDraw(android.graphics.Canvas c){
+   float w=getWidth(),h=getHeight(),s=w*0.3f,x=w*0.73f,y=h*0.73f;
+   path.reset();path.moveTo(w,0);path.lineTo(w,h);path.lineTo(0,h);path.close();p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(color);c.drawPath(path,p);
+   p.setColor(0xffffffff);p.setStrokeWidth(w*0.075f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);path.reset();
+   android.graphics.Paint.Style stroke=android.graphics.Paint.Style.STROKE,fill=android.graphics.Paint.Style.FILL;
+   switch(icon){
+    case "check":p.setStyle(stroke);path.moveTo(x-s/2,y);path.lineTo(x-s/8,y+s*0.38f);path.lineTo(x+s/2,y-s*0.42f);c.drawPath(path,p);break;
+    case "play":p.setStyle(fill);path.moveTo(x-s*0.38f,y-s/2);path.lineTo(x-s*0.38f,y+s/2);path.lineTo(x+s/2,y);path.close();c.drawPath(path,p);break;
+    case "pause":p.setStyle(fill);c.drawRect(x-s*0.42f,y-s/2,x-s*0.12f,y+s/2,p);c.drawRect(x+s*0.12f,y-s/2,x+s*0.42f,y+s/2,p);break;
+    case "cross":p.setStyle(stroke);c.drawLine(x-s*0.42f,y-s*0.42f,x+s*0.42f,y+s*0.42f,p);c.drawLine(x+s*0.42f,y-s*0.42f,x-s*0.42f,y+s*0.42f,p);break;
+    case "clock":p.setStyle(stroke);c.drawCircle(x,y,s*0.52f,p);c.drawLine(x,y,x,y-s*0.3f,p);c.drawLine(x,y,x+s*0.22f,y+s*0.12f,p);break;
+    case "repeat":p.setStyle(stroke);c.drawArc(new android.graphics.RectF(x-s/2,y-s/2,x+s/2,y+s/2),-60,300,false,p);c.drawLine(x+s*0.25f,y-s*0.43f,x+s*0.52f,y-s*0.5f,p);c.drawLine(x+s*0.25f,y-s*0.43f,x+s*0.32f,y-s*0.15f,p);break;
+    case "heart":p.setStyle(fill);path.moveTo(x,y+s*0.5f);path.cubicTo(x-s*0.9f,y-s*0.05f,x-s*0.35f,y-s*0.75f,x,y-s*0.25f);path.cubicTo(x+s*0.35f,y-s*0.75f,x+s*0.9f,y-s*0.05f,x,y+s*0.5f);c.drawPath(path,p);break;
+    default:p.setStyle(fill);path.moveTo(x-s*0.38f,y-s/2);path.lineTo(x+s*0.38f,y-s/2);path.lineTo(x+s*0.38f,y+s/2);path.lineTo(x,y+s*0.2f);path.lineTo(x-s*0.38f,y+s/2);path.close();c.drawPath(path,p);
+   }
+  }
  }
  // На ТВ держим полку с фокусом в верхней трети экрана — видно и её, и следующую.
  // Длинный блок (список серий) на экран не влезает — тогда держим в верхней трети сам элемент.
@@ -715,6 +755,12 @@ public class MainActivity extends Activity {
   for(Seasons.Season s:ss){TextView c=chip(s.label,s.current,()->{if(!s.current)switchSeason(s.item);});c.setContentDescription(s.title);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(tv?42:38));lp.rightMargin=dp(8);r.addView(c,lp);}
  }
  void switchSeason(JSONObject item){if(stack.isEmpty())return;autoResume=false;Entry e=new Entry(()->detailScreen(item));stack.set(stack.size()-1,e);generation++;stopTicker();e.show.run();}
+ // Для кнопки «Серии» в плеере: серии этой страницы (id, название, просмотрена ли).
+ String episodesExtra(int id){
+  if(episodes==null||episodes.size()<2)return null;boolean has=false;JSONArray a=new JSONArray();
+  try{for(JSONObject e:episodes){if(e.optInt("id")==id)has=true;a.put(new JSONObject().put("id",e.optInt("id")).put("title",e.optString("episodeFull")).put("done",State.episodes(this).getBoolean("done-"+e.optInt("id"),false)));}}catch(JSONException ignored){}
+  return has?a.toString():null;
+ }
  JSONObject nextEpisode(int id){if(episodes==null)return null;for(int i=0;i<episodes.size()-1;i++)if(episodes.get(i).optInt("id")==id)return episodes.get(i+1);return null;}
  void renderDetailActions(JSONObject item,Button play,FrameLayout progress,Button all,TextView status){
   JSONObject e=resumeEpisode(item);
@@ -893,7 +939,7 @@ public class MainActivity extends Activity {
    Intent in=new Intent(this,PlayerActivity.class);
    in.putStringArrayListExtra("urls",urls);in.putExtra("alternatives",alternatives.toString());in.putStringArrayListExtra("labels",labels);
    in.putExtra("subtitles",subs.isEmpty()?"":Api.absolute(subs));in.putExtra("title",Api.title(item)+" · "+ep.optString("episodeFull"));
-   in.putExtra("key","position-"+tr.optInt("id"));in.putExtra("episode",ep.optInt("id"));in.putExtra("hasNext",hasNext);
+   in.putExtra("key","position-"+tr.optInt("id"));in.putExtra("episode",ep.optInt("id"));in.putExtra("hasNext",hasNext);String eps=episodesExtra(ep.optInt("id"));if(eps!=null)in.putExtra("episodes",eps);
    runOnUiThread(()->{status.setText("");startActivityForResult(in,7);});
   }catch(Exception e){runOnUiThread(()->{status.setText(e.getMessage());alert(e.getMessage());});}});
  }
@@ -1082,7 +1128,8 @@ public class MainActivity extends Activity {
   try{
    SharedPreferences last=State.lastPlay(this);JSONObject item=new JSONObject(last.getString("item","{}")),ep=new JSONObject(last.getString("episode","{}"));
    if(data.getBooleanExtra("done",false)){State.episodes(this).edit().putBoolean("done-"+ep.optInt("id"),true).apply();Downloads.watched(this,ep.optInt("id"));}
-   boolean next=data.getBooleanExtra("next",false);
+   boolean next=data.getBooleanExtra("next",false);int pick=data.getIntExtra("pick",0);
+   if(pick>0){autoPlay=pick;if(current!=null&&current.optInt("id")==item.optInt("id")&&episodes!=null)refresh();else openDetail(item,false);return;}
    if(current!=null&&current.optInt("id")==item.optInt("id")&&episodes!=null){
     JSONObject n=next?nextEpisode(ep.optInt("id")):null;
     if(n!=null)autoNextAfter=ep.optInt("id");

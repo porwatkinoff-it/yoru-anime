@@ -23,6 +23,7 @@ const svg = {
   unfs: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
   pip: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><rect class="fill" x="12" y="11.5" width="7" height="5.5" rx="1" fill="currentColor" stroke="none"/></svg>',
   unpip: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6.5 6.5M20 20l-6.5-6.5"/></svg>',
+  eps: '<svg viewBox="0 0 24 24"><path d="M8 6.5h12M8 12h12M8 17.5h12"/><circle cx="4" cy="6.5" r=".6"/><circle cx="4" cy="12" r=".6"/><circle cx="4" cy="17.5" r=".6"/></svg>',
   next: '<svg class="fill" viewBox="0 0 24 24"><path d="M5 5.5v13a1 1 0 0 0 1.5.86L16 13.7V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v4.3L6.5 4.64A1 1 0 0 0 5 5.5z"/></svg>'
 };
 
@@ -78,8 +79,8 @@ let keepPip = false, keepPipTimer;
 export function openPlayer(pb, opts) { current?.close(false); current = new Player(pb, opts); }
 
 class Player {
-  constructor(pb, { next, onClose, download }) {
-    this.pb = pb; this.nextTitle = next; this.onClose = onClose; this.saveOffline = download;
+  constructor(pb, { next, onClose, download, episodes }) {
+    this.pb = pb; this.nextTitle = next; this.onClose = onClose; this.saveOffline = download; this.episodes = episodes;
     this.options = pb.options;
     const want = D.S.get('quality', 0);
     this.option = (want && this.options.find(o => o.height <= want)) || this.options[0];
@@ -110,6 +111,7 @@ class Player {
             <span class="time">0:00 / 0:00</span>
             <div class="p-spacer"></div>
             <button class="pbtn" data-a="skip" title="Пропустить заставку (S)">${svg.skip}<span>+${SKIP} с</span></button>
+            ${this.episodes ? `<button class="pbtn" data-a="eps" title="Серии (E)">${svg.eps}</button>` : ''}
             ${this.nextTitle ? `<button class="pbtn" data-a="next" title="Следующая серия (N)">${svg.next}</button>` : ''}
             ${this.pb.subtitles ? `<button class="pbtn" data-a="subs" title="Субтитры">${svg.subs}</button>` : ''}
             <button class="pbtn" data-a="settings" title="Качество и скорость">${svg.gear}</button>
@@ -308,12 +310,12 @@ class Player {
     el.addEventListener('mousemove', () => this.poke());
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-a]');
-      if (!e.target.closest('.menu') && !e.target.closest('[data-a=settings],[data-a=subs]')) this.closeMenu();
+      if (!e.target.closest('.menu') && !e.target.closest('[data-a=settings],[data-a=subs],[data-a=eps]')) this.closeMenu();
       if (!b) return;
       ({
         close: () => this.close(false), toggle: () => this.toggle(), back: () => this.seek(-10), fwd: () => this.seek(10),
         mute: () => { v.muted = !v.muted; }, skip: () => this.seek(SKIP, true), next: () => this.close(true),
-        subs: () => this.subsMenu(b), settings: () => this.settingsMenu(b), download: () => this.downloadMenu(b),
+        subs: () => this.subsMenu(b), settings: () => this.settingsMenu(b), eps: () => this.episodesMenu(b), download: () => this.downloadMenu(b),
         fs: () => this.fullscreen(), pip: () => this.pip(), retry: () => { this.urlIndex = 0; this.load(v.currentTime || this.resumeAt()); }
       })[b.dataset.a]?.();
     });
@@ -339,6 +341,7 @@ class Player {
         ArrowDown: () => { v.volume = Math.max(0, v.volume - .1); this.flash(`Громкость ${Math.round(v.volume * 100)}%`); },
         f: () => this.fullscreen(), p: () => this.pip(), m: () => { v.muted = !v.muted; }, s: () => this.seek(SKIP, true),
         n: () => this.nextTitle && this.close(true),
+        e: () => { const b = el.querySelector('[data-a=eps]'); if (b) { this.poke(); this.episodesMenu(b); } },
         // OK на пульте: пауза, если фокус не на кнопке плеера (иначе Enter нажал бы карточку под плеером).
         Enter: () => { const f = document.activeElement; if (f && el.contains(f) && f !== el) f.click(); else this.toggle(); },
         Escape: () => { if (this.menu) this.closeMenu(); else if (this.fs) this.fullscreen(false); else if (this.inPip) this.pip(false); else this.close(false); }
@@ -447,6 +450,16 @@ class Player {
     const r = anchor.getBoundingClientRect();
     m.style.right = Math.max(12, window.innerWidth - r.right - 40) + 'px';
     m.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) onClick(b); });
+  }
+  // Любая серия того же сезона: плеер закрывается и включает её тем же переводом.
+  episodesMenu(anchor) {
+    const list = this.episodes.list;
+    this.openMenu(anchor, `<div class="mh">Серии</div>${list.map(e => `<button data-ep="${e.id}" class="${e.current ? 'on' : ''}"><span>${esc(e.title)}</span>${e.done && !e.current ? '<small class="ep-done">просмотрено</small>' : ''}</button>`).join('')}`, b => {
+      const id = +b.dataset.ep; if (!id || list.find(e => e.id === id)?.current) return this.closeMenu();
+      this.episodes.pick(id); this.close(true);
+    });
+    this.menu?.classList.add('eps');
+    this.menu?.querySelector('button.on')?.scrollIntoView({ block: 'center' });
   }
   settingsMenu(anchor) {
     const v = this.v;

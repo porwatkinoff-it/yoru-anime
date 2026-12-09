@@ -3,6 +3,7 @@
 // id копятся и уходят пачками до 50 (Шикимори пускает ~5 запросов в секунду); ответ хранится 3 дня.
 // Есть ли 4K, узнаём по переводам сериала (не больше трёх запросов сразу), ответ хранится двое суток.
 import * as D from './data.js';
+import { applyMark } from './marks.js';
 
 export const SITE = 'https://shikimori.io';
 const S = D.S;
@@ -191,6 +192,12 @@ function rateOf(o) {
   };
 }
 export const rate = it => it?.malId > 0 ? acc.rates[it.malId] || null : null;
+// Статус в списке Шикимори → цвет и значок плитки (цвета как на сайте).
+const MARKS = { completed: ['#3fa043', 'check'], watching: ['#6b5ce7', 'play'], rewatching: ['#6b5ce7', 'repeat'], planned: ['#2f86d6', 'clock'], on_hold: ['#f0932b', 'pause'], dropped: ['#e0453a', 'cross'] };
+export const mark = it => { const r = rate(it), m = r && MARKS[r.status]; return m ? { color: m[0], icon: m[1], title: 'Шикимори: ' + statusTitle(r.status) } : null; };
+// Перекрасить карточки на экране, когда список Шикимори обновился или статус поменяли.
+export const paintMarks = (root = document) => root.querySelectorAll('.card .s.cap[data-mal]').forEach(c => applyMark(c.closest('.card'), mark({ malId: +c.dataset.mal })));
+onAcc(() => { if (!acc.syncing) paintMarks(); });
 export const list = () => Object.values(acc.rates).sort((a, b) => (b.updated > a.updated) - (b.updated < a.updated));
 
 export async function refreshRates() {

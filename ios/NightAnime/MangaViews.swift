@@ -11,6 +11,7 @@ struct MangaTab: View {
     var body: some View {
         NavigationStack(path: $manga.path) {
             MangaHomeView()
+                .task { await MangaMarks.shared.refresh() }
                 .navigationDestination(for: MangaItem.self) { MangaTitleView(item: $0) }
                 .background(NightBackground())
                 .toolbarBackground(Night.bg.opacity(0.92), for: .navigationBar)
@@ -88,11 +89,13 @@ struct MangaDownloadsView: View {
 }
 
 struct MangaCard: View {
+    @ObservedObject var marks = MangaMarks.shared
     let item: MangaItem
     var caption: String? = nil
     var badge: String? = nil
     var width: CGFloat = Metrics.poster.width
     var body: some View {
+        let mark = marks.mark(item)
         VStack(alignment: .leading, spacing: 5) {
             ZStack {
                 Night.surface
@@ -100,6 +103,7 @@ struct MangaCard: View {
                 CachedPoster(url: item.cover, fill: true)
             }
             .frame(width: width, height: width * 1.5).clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(alignment: .bottomTrailing) { if let mark { StatusCorner(mark: mark) } }
             .overlay(alignment: .topTrailing) { if let badge { Text(badge).font(.system(size: 10, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.accent, in: Capsule()).padding(6) } }
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Night.stroke))
             Text(item.title).font(.system(size: 13, weight: .bold)).foregroundStyle(Night.text).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
@@ -108,7 +112,7 @@ struct MangaCard: View {
                 Text(caption ?? item.meta).foregroundStyle(Night.muted)
             }.font(.system(size: 12)).lineLimit(1)
         }
-        .frame(width: width).contentShape(Rectangle()).accessibilityElement(children: .combine)
+        .frame(width: width).statusTile(mark).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 

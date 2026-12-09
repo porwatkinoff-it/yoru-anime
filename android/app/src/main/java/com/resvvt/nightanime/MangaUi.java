@@ -47,6 +47,7 @@ final class MangaUi {
   c.addView(meta,new LinearLayout.LayoutParams(width,-2));
   c.setOnFocusChangeListener((v,f)->{ring.setVisibility(f?View.VISIBLE:View.INVISIBLE);if(f&&a.tv)unclip(v);v.animate().scaleX(f&&a.tv?1.06f:1).scaleY(f&&a.tv?1.06f:1).setDuration(130).start();if(f&&a.tv)a.scrollIntoView(v);});
   c.setOnClickListener(v->click.run());
+  if(Manga.LIB.equals(m.optString("source"))){Runnable mk=()->a.applyMark(c,frame,Manga.Marks.mark(a,m));mk.run();a.live(c,mk);}
   return c;
  }
  final class Grid{final LinearLayout box;LinearLayout row;int count;
@@ -75,6 +76,7 @@ final class MangaUi {
 
  // ───────────── Главная манги: источник, поиск, продолжить, скачанное, каталог ─────────────
  void home(){
+  Manga.Marks.refresh(a,false,a::shikiChanged);
   LinearLayout body=a.page();
   if(!a.tv){
    LinearLayout top=a.row();top.setPadding(a.side(),dp(4),a.side(),dp(8));
@@ -289,7 +291,7 @@ final class MangaUi {
   LinearLayout q=a.panel(body);q.addView(a.bold("MangaLib",18,TEXT));a.gap(q,4);
   q.addView(a.text(lib?"Вход выполнен"+(libName.isEmpty()?"":" · "+libName):"Без входа MangaLib не показывает часть тайтлов, например 18+.",14,lib?SCORE_HIGH:MUTED));a.gap(q,10);
   LinearLayout r2=a.row();
-  if(lib)r2.addView(a.pill("Выйти",false,()->YoruUi.leave(a,"mangalib",()->{Manga.libLogout(a);details.clear();results.clear();a.refresh();})));
+  if(lib)r2.addView(a.pill("Выйти",false,()->YoruUi.leave(a,"mangalib",()->{Manga.libLogout(a);Manga.Marks.refresh(a,true,a::shikiChanged);details.clear();results.clear();a.refresh();})));
   else{r2.addView(a.pill("Войти",true,()->libLogin(null)));r2.addView(new View(a),new LinearLayout.LayoutParams(dp(10),1));
    r2.addView(a.pill("VK",false,()->libLogin("vkontakte")));r2.addView(new View(a),new LinearLayout.LayoutParams(dp(10),1));
    r2.addView(a.pill("Яндекс",false,()->libLogin("yandex")));}

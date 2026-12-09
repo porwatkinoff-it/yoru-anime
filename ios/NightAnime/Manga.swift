@@ -345,6 +345,69 @@ enum MangaAPI {
 // MARK: Аккаунты манги
 
 // Аккаунты манги живут отдельно от Anime 365: токены MangaLib — в Связке ключей, вход Com-X — cookies сайта в WKWebView.
+// Папки закладок MangaLib («Читаю», «В планах», «Прочитано»… и свои) с цветами сайта — для цветных плиток.
+// Берутся не чаще раза в 10 минут и хранятся между запусками.
+@MainActor final class MangaMarks: ObservableObject {
+    static let shared = MangaMarks()
+    struct Folder: Codable { var name: String; var color: String; var abandoned: Bool }
+    struct Saved: Codable { var at: Date; var folders: [String: Folder]; var items: [String: String] }
+    @Published private(set) var saved: Saved?
+    private var busy = false
+    init() {
+        if let d = UserDefaults.standard.data(forKey: "ml-marks") { saved = try? JSONDecoder().decode(Saved.self, from: d) }
+        #if DEBUG
+        // Проверка вида без входа: папки как у MangaLib на проверочной манге.
+        if QA.has("--manga-fixtures") {
+            saved = Saved(at: .distantFuture, folders: ["1": Folder(name: "Читаю", color: "#ff9b40", abandoned: false), "2": Folder(name: "В планах", color: "#2196f3", abandoned: false),
+                                                         "3": Folder(name: "Брошено", color: "#f44336", abandoned: true), "4": Folder(name: "Прочитано", color: "#4caf50", abandoned: false), "5": Folder(name: "Любимые", color: "#e91e63", abandoned: false)],
+                          items: ["fixture-1": "1", "fixture-2": "2", "fixture-3": "3", "fixture-4": "4", "fixture-5": "5"])
+        }
+        #endif
+    }
+    func mark(_ m: MangaItem) -> StatusMark? {
+        guard m.source == .mangalib, let s = saved, let id = s.items[m.key], let f = s.folders[id] else { return nil }
+        return StatusMark(color: Color(hexString: f.color) ?? Night.muted, icon: Self.icon(f), title: "MangaLib: " + f.name)
+    }
+    static func icon(_ f: Folder) -> String {
+        let n = f.name.lowercased()
+        if n.hasPrefix("чита") { return "play.fill" }; if n.contains("план") { return "clock" }; if n.contains("прочит") { return "checkmark" }
+        if n.contains("брош") || f.abandoned { return "xmark" }; if n.contains("отлож") { return "pause.fill" }; if n.contains("любим") { return "heart.fill" }
+        if n.contains("перечит") { return "arrow.triangle.2.circlepath" }
+        return "bookmark.fill"
+    }
+    func refresh(force: Bool = false) async {
+        #if DEBUG
+        if QA.has("--manga-fixtures") { return }
+        #endif
+        if busy { return }
+        if !force, let s = saved, Date().timeIntervalSince(s.at) < 600 { return }
+        guard MangaAccounts.shared.libLogged else { if saved != nil { saved = nil; UserDefaults.standard.removeObject(forKey: "ml-marks") }; return }
+        busy = true; defer { busy = false }
+        do {
+            let me = try await MangaLib.request("/auth/me") as? [String: Any]
+            guard let user = (me?["data"] as? [String: Any])?["id"] as? Int, user > 0 else { return }
+            var folders: [String: Folder] = [:], items: [String: String] = [:]
+            for f in (try await MangaLib.request("/bookmarks/folder/\(user)") as? [String: Any])?["data"] as? [[String: Any]] ?? [] {
+                guard let id = f["id"] as? Int else { continue }
+                folders["\(id)"] = Folder(name: f["name"] as? String ?? "", color: f["color"] as? String ?? "", abandoned: f["is_abandoned"] as? Bool ?? false)
+            }
+            for id in folders.keys {
+                for page in 1...60 {
+                    let j = try await MangaLib.request("/bookmarks", [("status", id), ("user_id", "\(user)"), ("sort_by", "name"), ("sort_type", "asc"), ("page", "\(page)")]) as? [String: Any]
+                    var added = 0
+                    for b in j?["data"] as? [[String: Any]] ?? [] {
+                        let slug = (b["media"] as? [String: Any])?["slug_url"] as? String ?? b["slug_url"] as? String ?? ""
+                        if !slug.isEmpty, items[slug] != id { items[slug] = id; added += 1 }
+                    }
+                    if added == 0 || ((j?["meta"] as? [String: Any])?["has_next_page"] as? Bool) == false { break }
+                }
+            }
+            let s = Saved(at: Date(), folders: folders, items: items); saved = s
+            if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: "ml-marks") }
+        } catch {}
+    }
+}
+
 @MainActor final class MangaAccounts: ObservableObject {
     static let shared = MangaAccounts()
     @Published var libName = ""
@@ -405,9 +468,11 @@ enum MangaAPI {
         guard tokens != nil, let d = (try? await MangaLib.request("/auth/me") as? [String: Any])?["data"] as? [String: Any] else { return }
         libName = d["username"] as? String ?? d["name"] as? String ?? "Аккаунт"
         UserDefaults.standard.set(libName, forKey: "mangalib-name")
+        await MangaMarks.shared.refresh()
     }
     func libLogout() {
         tokens = nil; libLogged = false; libName = ""; Self.keychain("mangalib", set: nil); UserDefaults.standard.removeObject(forKey: "mangalib-name")
+        Task { await MangaMarks.shared.refresh(force: true) }
     }
     // Вход для аккаунта Yoru: токены MangaLib и cookies Com-X (зашифрованы ключом от пароля Yoru).
     func vaultPayload(_ svc: String) async -> Data? {

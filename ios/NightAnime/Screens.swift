@@ -174,21 +174,57 @@ struct ProgressLine: View {
         }.frame(height: 3)
     }
 }
+// MARK: Плитки со статусом
+// Как на Шикимори: карточка подкрашена цветом статуса, в углу постера — значок.
+// Аниме — статус в списке Шикимори, манга — папка закладок MangaLib (MangaMarks).
+struct StatusMark: Equatable { let color: Color; let icon: String; let title: String }
+extension Color {
+    init?(hexString s: String) {
+        var h = s.trimmingCharacters(in: .whitespaces); if h.hasPrefix("#") { h.removeFirst() }
+        if h.count == 3 { h = h.map { "\($0)\($0)" }.joined() }
+        guard h.count == 6 || h.count == 8, let v = UInt64(h.prefix(6), radix: 16) else { return nil }
+        self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+}
+extension ShikiRate {
+    private static let marks: [String: (String, String)] = ["completed": ("#3fa043", "checkmark"), "watching": ("#6b5ce7", "play.fill"), "rewatching": ("#6b5ce7", "arrow.triangle.2.circlepath"),
+                                                            "planned": ("#2f86d6", "clock"), "on_hold": ("#f0932b", "pause.fill"), "dropped": ("#e0453a", "xmark")]
+    var mark: StatusMark? { Self.marks[status].map { StatusMark(color: Color(hexString: $0.0) ?? .gray, icon: $0.1, title: "Шикимори: " + Self.statusTitle(status)) } }
+}
+struct StatusCorner: View {
+    let mark: StatusMark
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Path { p in p.move(to: CGPoint(x: 38, y: 0)); p.addLine(to: CGPoint(x: 38, y: 38)); p.addLine(to: CGPoint(x: 0, y: 38)); p.closeSubpath() }.fill(mark.color)
+            Image(systemName: mark.icon).font(.system(size: 11, weight: .heavy)).foregroundStyle(.white).padding(5)
+        }
+        .frame(width: 38, height: 38).clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 12)).accessibilityLabel(mark.title)
+    }
+}
+extension View {
+    // Подложка цвета статуса чуть шире карточки: раскладка сетки не меняется.
+    @ViewBuilder func statusTile(_ m: StatusMark?) -> some View {
+        if let m { padding(6).background(m.color.opacity(0.3), in: RoundedRectangle(cornerRadius: 17)).padding(-6) } else { self }
+    }
+}
+
 struct PosterCard: View {
     @EnvironmentObject var store: AnimeStore
     @EnvironmentObject var downloads: DownloadCenter
     @ObservedObject var uhd = UHD.shared
+    @ObservedObject var shiki = ShikiAccount.shared
     let item: AnimeItem
     var progress: Double? = nil
     var caption: String? = nil
     var width: CGFloat = Metrics.poster.width
     var body: some View {
-        let h = width * 1.5
+        let h = width * 1.5, mark = shiki.rate(item)?.mark
         VStack(alignment: .leading, spacing: 5) {
             ZStack(alignment: .bottom) {
                 CachedPoster(url: item.posterSmall, fill: true).frame(width: width, height: h).background(Night.surface).clipShape(RoundedRectangle(cornerRadius: 12))
                 if let progress { ProgressLine(value: progress).padding(.horizontal, 8).padding(.bottom, 8) }
             }
+            .overlay(alignment: .bottomTrailing) { if let mark { StatusCorner(mark: mark) } }
             .overlay(alignment: .topLeading) {
                 if store.hasNew(item) { Text("НОВАЯ СЕРИЯ").font(.system(size: 9, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.fresh, in: Capsule()).padding(6) }
             }
@@ -204,7 +240,7 @@ struct PosterCard: View {
                 if let caption { Text(caption).foregroundStyle(Night.muted) } else { CardMeta(item: item) }
             }.font(.system(size: 12)).lineLimit(1)
         }
-        .frame(width: width).contentShape(Rectangle())
+        .frame(width: width).statusTile(mark).contentShape(Rectangle())
         .onAppear { uhd.want(item, store: store) }
         .accessibilityElement(children: .combine)
     }
@@ -220,7 +256,8 @@ struct ShelfRow<Content: View>: View {
                 Spacer()
                 if let more { NavigationLink(value: more) { Text("Все").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.muted) } }
             }.padding(.horizontal, 18)
-            ScrollView(.horizontal, showsIndicators: false) { LazyHStack(alignment: .top, spacing: 12) { content }.padding(.horizontal, 18) }
+            // Отступ сверху и снизу — чтобы подложка цветной плитки (statusTile) не обрезалась.
+            ScrollView(.horizontal, showsIndicators: false) { LazyHStack(alignment: .top, spacing: 12) { content }.padding(.horizontal, 18).padding(.vertical, 6) }.padding(.vertical, -6)
         }
     }
 }
@@ -1072,6 +1109,7 @@ struct DetailView: View {
         defer { working = false; pending = nil }
         do {
             var value = try await store.playback(t, ep, item); value.hasNext = next(after: ep.id) != nil
+            if episodes.count > 1 { value.episodes = episodes.map { EpisodeChoice(id: $0.id, title: $0.title, done: store.isDone($0.id)) } }
             status = ""
             if chooser != nil { chooser = nil; try? await Task.sleep(for: .milliseconds(400)) }
             playback = value
@@ -1087,6 +1125,7 @@ struct DetailView: View {
         if done { store.markDone(value.episodeId); downloads.watched(value.episodeId)
             if let ep = episodes.first(where: { $0.id == value.episodeId }) { let item = shown; Task { await ShikiAccount.shared.episodeDone(item, number: Int(ep.number)) } } }
         Task { await store.sync() }
+        if let id = PlayerController.picked { PlayerController.picked = nil; if let ep = episodes.first(where: { $0.id == id }) { upNext = { start(ep, auto: true) } }; return }
         guard wantsNext, let ep = next(after: value.episodeId) else { return }
         upNext = { start(ep, auto: true) }
     }

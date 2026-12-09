@@ -16,6 +16,8 @@ struct NativePlayerView: UIViewControllerRepresentable {
 // крупные кнопки по центру, полоса прогресса с оставшимся временем и ряд действий.
 // «Пропустить опенинг» — в этом ряду: опенинг в каждом аниме в своём месте, пропуск по нажатию.
 final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
+    // Серия, выбранная кнопкой «Серии»; её забирает страница аниме после закрытия плеера.
+    static var picked: Int?
     static let skipStep: Int32 = 88_000          // типичная длина опенинга
     static let creditsWindow: Int32 = 90_000     // «Следующая серия» за полторы минуты до конца
     static let rates: [Float] = [0.75, 1, 1.25, 1.5, 2]
@@ -136,6 +138,19 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
         subButton.menu = UIMenu(title: "Субтитры", children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.subMenuItems() ?? []) }])
         let skip = actionButton("forward.fill", "Пропустить опенинг") { [weak self] in self?.skipIntro() }
         var actions: [UIView] = [skip, speedButton, subButton, qualityButton]
+        // «Серии»: любая серия того же аниме; плеер закрывается, страница аниме включает её тем же переводом.
+        if playback.episodes.count > 1 {
+            let b = actionButton("list.bullet", "Серии"); b.showsMenuAsPrimaryAction = true
+            b.menu = UIMenu(title: "Серии", children: playback.episodes.map { e in
+                let a = UIAction(title: e.title, state: e.id == playback.episodeId ? .on : .off) { [weak self] _ in
+                    guard let self, e.id != self.playback.episodeId else { return }
+                    PlayerController.picked = e.id; self.closePlayer(next: true)
+                }
+                if e.done && e.id != playback.episodeId { a.subtitle = "Просмотрено" }
+                return a
+            })
+            actions.append(b)
+        }
         if playback.hasNext { let b = actionButton("forward.end.fill", "Следующая") { [weak self] in self?.closePlayer(next: true) }; b.accessibilityLabel = "Следующая серия"; nextButton = b; actions.append(b) }
         stateLabel.font = .systemFont(ofSize: 12, weight: .medium); stateLabel.textColor = UIColor(white: 1, alpha: 0.65)
         let row = UIStackView(arrangedSubviews: actions + [UIView(), stateLabel]); row.axis = .horizontal; row.alignment = .center; row.spacing = 2

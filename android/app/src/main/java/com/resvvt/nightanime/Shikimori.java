@@ -224,7 +224,10 @@ final class Shikimori {
   }
  }
  static void saveRates(Context c){JSONArray a=new JSONArray();synchronized(lock){for(Rate r:rates(c).values())a.put(r.json());}prefs(c).edit().putString("rates",a.toString()).apply();}
- static Rate rate(Context c,JSONObject item){int mal=item.optInt("myAnimeListId");if(mal<=0)return null;synchronized(lock){return rates(c).get(mal);}}
+ static volatile boolean demo; // отладка: development_shiki_demo — у каждой карточки статус по id, чтобы проверить вид плиток без входа
+ static Rate rate(Context c,JSONObject item){int mal=item.optInt("myAnimeListId");if(mal<=0)return null;
+  if(demo&&mal%7>0){Rate r=new Rate();r.mal=mal;r.status=STATUSES[mal%7-1][0];return r;}
+  synchronized(lock){return rates(c).get(mal);}}
  static List<Rate> list(Context c){List<Rate> l;synchronized(lock){l=new ArrayList<>(rates(c).values());}l.sort((a,b)->b.updated.compareTo(a.updated));return l;}
 
  static JSONObject appKeys(Context c){try{return new JSONObject(Yoru.secret(c,"shiki-app"));}catch(Exception e){return new JSONObject();}}

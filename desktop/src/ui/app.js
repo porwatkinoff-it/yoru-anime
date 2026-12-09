@@ -6,6 +6,7 @@ import * as Sv from './servers.js';
 import * as Mg from './manga.js';
 import * as Acc from './account.js';
 import * as Sh from './shiki.js';
+import { markHTML, markAttrs } from './marks.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -45,7 +46,8 @@ function backdrop(src, filter) {
 function card(it, { progress = null, fresh = false } = {}) {
   keep(it);
   const p = progress != null ? `<div class="progress"><i style="width:${Math.round(progress * 100)}%"></i></div>` : '';
-  return `<button class="card" data-open="${it.id}"><div class="poster">${img(it.posterSmall)}${Sh.uhdBadge(it)}${fresh ? '<span class="badge-new">НОВАЯ СЕРИЯ</span>' : ''}${p}</div><div class="t">${esc(it.title)}</div>${Sh.capHTML(it)}</button>`;
+  const m = Sh.mark(it);
+  return `<button class="card${markAttrs(m)}" data-open="${it.id}"><div class="poster">${img(it.posterSmall)}${Sh.uhdBadge(it)}${fresh ? '<span class="badge-new">НОВАЯ СЕРИЯ</span>' : ''}${p}${markHTML(m)}</div><div class="t">${esc(it.title)}</div>${Sh.capHTML(it)}</button>`;
 }
 function wideCard(it, label, progress) {
   keep(it);
@@ -627,13 +629,17 @@ async function launch(it, data, ep, t, onClose) {
   const eps = data?.episodes || [];
   const i = eps.findIndex(e => e.id === ep.id);
   const next = i >= 0 && i + 1 < eps.length && !eps[i + 1].trailer && data.regular.has(eps[i + 1].id) === data.regular.has(ep.id) ? eps[i + 1] : null;
+  // Кнопка «Серии» в плеере: серии того же раздела (основные или дополнительные), без трейлеров.
+  const same = data ? eps.filter(e => !e.trailer && data.regular.has(e.id) === data.regular.has(ep.id)) : [];
+  let picked = null;
   openPlayer(pb, {
     next: next ? next.title : null,
+    episodes: same.length > 1 ? { list: same.map(e => ({ id: e.id, title: e.title, done: D.isDone(e.id), current: e.id === ep.id })), pick: id => { picked = same.find(e => e.id === id) || null; } } : null,
     download: O.isEnabled() ? () => O.download(it, ep, t) : null,
     onClose: goNext => {
       if (data && D.isDone(ep.id) && data.regular.has(ep.id) && ep.number > 0) Sh.episodeDone(data.item, ep.number);
       onClose?.();
-      if (goNext && next) playNext(it, data, next, t, onClose);
+      if (picked) playNext(it, data, picked, t, onClose); else if (goNext && next) playNext(it, data, next, t, onClose);
     }
   });
 }
