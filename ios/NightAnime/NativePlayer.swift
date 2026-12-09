@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import MobileVLCKit
 import AVFoundation
 import MediaPlayer
 
@@ -15,7 +14,7 @@ struct NativePlayerView: UIViewControllerRepresentable {
 // Плеер в духе стриминговых сервисов: видео на весь экран, затемнения сверху и снизу,
 // крупные кнопки по центру, полоса прогресса с оставшимся временем и ряд действий.
 // «Пропустить опенинг» — в этом ряду: опенинг в каждом аниме в своём месте, пропуск по нажатию.
-final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
+final class PlayerController: UIViewController {
     // Серия, выбранная кнопкой «Серии»; её забирает страница аниме после закрытия плеера.
     static var picked: Int?
     static let skipStep: Int32 = 88_000          // типичная длина опенинга
@@ -23,7 +22,8 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
     static let rates: [Float] = [0.75, 1, 1.25, 1.5, 2]
 
     let playback: Playback
-    let vlc = VLCMediaPlayer(options: ["--no-video-title-show", "--network-caching=1800", "--freetype-font=Arial", "--subsdec-encoding=UTF-8"])
+    // Движок: системный AVPlayer, VLC — запасной, если AVPlayer не открыл поток (см. PictureInPicture.swift).
+    var engine: PlaybackEngine!, usingVLC = false, subtitles: SubtitleRenderer?
     let surface = UIView(), chrome = UIView(), loading = UIActivityIndicatorView(style: .large)
     let topShade = GradientView(top: true), bottomShade = GradientView(top: false)
     let titleLabel = UILabel(), episodeLabel = UILabel(), elapsedLabel = UILabel(), remainingLabel = UILabel(), stateLabel = UILabel(), seekHint = UILabel()
@@ -32,12 +32,12 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
     var speedButton: UIButton!, subButton: UIButton!, qualityButton: UIButton!, nextButton: UIButton?
     var upNextButton: UIButton!
     var timer: Timer?, hideWork: DispatchWorkItem?, subtitleFile: URL?
-    var subAttached = false, resumed = false, dragging = false
+    var resumed = false, dragging = false
     var selected = 0, sourceIndex = 0, pendingTime: Int32 = 0, onClose: ((Bool, Bool) -> Void)?, isClosing = false
-    var waitingForFrame = true, frameBaseline: Int32 = -1, waitStarted = Date(), ticks = 0
+    var ticks = 0
     var ended = false, countdown = 0, countdownTimer: Timer?, errorShown = false, shownPlaying: Bool?
     var remoteTargets: [(MPRemoteCommand, Any)] = [], nowPlaying: [String: Any] = [:], reportedPlaying: Bool?
-    var video: PiPVideo?
+    var pip: PlayerPiP?
     var compact: Bool { traitCollection.horizontalSizeClass == .compact || traitCollection.verticalSizeClass == .compact }
 
     init(_ p: Playback) { playback = p; super.init(nibName: nil, bundle: nil) }
@@ -169,17 +169,6 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
         for v in [seekHint, loading] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
         NSLayoutConstraint.activate([loading.centerXAnchor.constraint(equalTo: view.centerXAnchor), loading.centerYAnchor.constraint(equalTo: view.centerYAnchor), seekHint.centerYAnchor.constraint(equalTo: view.centerYAnchor), seekHint.centerXAnchor.constraint(equalTo: view.centerXAnchor)])
 
-        // Кадры идут через слой, который умеет «картинку в картинке»; без него — прежний вывод VLC.
-        if let v = PiPVideo(player: vlc) {
-            video = v; surface.layer.addSublayer(v.layer)
-            v.isPaused = { [weak self] in !(self?.vlc.isPlaying ?? false) }
-            v.setPlaying = { [weak self] on in if on { self?.remotePlay() } else { self?.remotePause() } }
-            v.skip = { [weak self] s in self?.seek(by: Int32(s * 1000)) }
-            v.duration = { [weak self] in Double(self?.vlc.media?.length.intValue ?? 0) / 1000 }
-            v.started = { [weak self] in self?.cancelCountdown() }
-            v.stopped = { [weak self] restored in self?.pipStopped(restored: restored) }
-        } else { vlc.drawable = surface }
-        vlc.delegate = self
         UIApplication.shared.isIdleTimerDisabled = true
         startNowPlaying()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
@@ -188,10 +177,6 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(savePlace), name: UIApplication.willResignActiveNotification, object: nil)
         Task { await prepare() }
     }
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        CATransaction.begin(); CATransaction.setDisableActions(true); video?.layout(surface.bounds); CATransaction.commit()
-    }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         // На iPhone видео смотрят горизонтально — поворачиваем экран сами, как стриминговые сервисы.
@@ -199,9 +184,9 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
     }
     func thumb(_ d: CGFloat) -> UIImage { UIGraphicsImageRenderer(size: CGSize(width: d, height: d)).image { _ in UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: d, height: d)).fill() } }
     func label(_ h: Int) -> String { h >= 2160 ? "4K UHD" : h > 0 ? "\(h)p" : "Авто" }
-    func speedMenu() -> UIMenu { UIMenu(title: "Скорость", children: Self.rates.map { r in UIAction(title: rateText(r), state: abs(vlc.rate - r) < 0.01 ? .on : .off) { [weak self] _ in self?.setRate(r) } }) }
+    func speedMenu() -> UIMenu { UIMenu(title: "Скорость", children: Self.rates.map { r in UIAction(title: rateText(r), state: abs((engine?.rate ?? 1) - r) < 0.01 ? .on : .off) { [weak self] _ in self?.setRate(r) } }) }
     func rateText(_ r: Float) -> String { (r == 1 ? "1" : String(format: "%g", r).replacingOccurrences(of: ".", with: ",")) + "×" }
-    func setRate(_ r: Float) { vlc.rate = r; updateNowPlaying(); speedButton.configuration?.title = "Скорость " + rateText(r); speedButton.menu = speedMenu(); scheduleHide() }
+    func setRate(_ r: Float) { engine?.rate = r; updateNowPlaying(); speedButton.configuration?.title = "Скорость " + rateText(r); speedButton.menu = speedMenu(); scheduleHide() }
 
     // MARK: Playback
     func prepare() async {
@@ -217,83 +202,106 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
                 let ext = text.contains("[Events]") ? "ass" : text.hasPrefix("WEBVTT") ? "vtt" : "srt"
                 let file = FileManager.default.temporaryDirectory.appendingPathComponent("night-sub-\(UUID().uuidString).\(ext)")
                 try text.write(to: file, atomically: true, encoding: .utf8); subtitleFile = file
+                // Для AVPlayer субтитры разбираются заранее и рисуются самим приложением; файл нужен запасному VLC.
+                let script = await Task.detached(priority: .userInitiated) { SubtitleScript.parse(text) }.value
+                guard let script else { throw APIError(message: "Не удалось прочитать субтитры") }
+                subtitles = SubtitleRenderer(script)
             } catch { showError("Субтитры не загрузились. Повторите запуск или выберите другой перевод."); return }
         }
+        guard !isClosing else { return }
+        useEngine(vlc: false)
         start()
     }
+    // Смена движка: вид движка ложится под управление, жесты остаются на surface.
+    func useEngine(vlc: Bool) {
+        if engine != nil && usingVLC == vlc { return }
+        pip?.stop(); pip = nil
+        engine?.stop(); engine?.view.removeFromSuperview()
+        let rate = engine?.rate ?? 1
+        usingVLC = vlc
+        #if DEBUG
+        NSLog("YoruPlayer: движок %@", vlc ? "VLC" : "AVPlayer")
+        #endif
+        if vlc { engine = VLCEngine(subtitleFile: subtitleFile) }
+        else {
+            let av = AVEngine(subtitles: subtitles); engine = av
+            let p = PlayerPiP(layer: av.playerLayer)
+            p.started = { [weak self] in self?.cancelCountdown() }
+            p.stopped = { [weak self] restored in self?.pipStopped(restored: restored) }
+            pip = p
+        }
+        engine.rate = rate
+        engine.view.frame = surface.bounds; engine.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        surface.insertSubview(engine.view, at: 0)
+    }
     func start() {
-        guard !isClosing else { return }
-        vlc.stop(); subAttached = false; resumed = false; ended = false
+        guard !isClosing, engine != nil else { return }
+        resumed = false; ended = false
         let option = playback.options[selected]
         let sources = [option.url] + option.alternatives
-        let media = VLCMedia(url: sources[min(sourceIndex, sources.count - 1)])
-        media.addOption(":http-user-agent=NightAnime/1.0")
-        media.addOption(":network-caching=1800")
-        #if DEBUG
-        // В симуляторе VideoToolbox по умолчанию не работает (нужен аппаратный декодер); так он отдаёт CVPX-кадры, как на iPhone.
-        if QA.has("--vt-soft") { media.addOption(":no-videotoolbox-hw-decoder-only") }
-        #endif
-        vlc.media = media; waitForFrame(); vlc.play()
+        // Сохранённое место движок применяет сам, как только станет известна длина серии.
+        let saved = pendingTime > 0 ? pendingTime : Int32(UserDefaults.standard.integer(forKey: playback.key))
+        engine.load(sources[min(sourceIndex, sources.count - 1)], startAt: max(0, saved))
+        loading.startAnimating(); loading.isHidden = false
         scheduleHide()
     }
-    // Звук включается только после первого показанного кадра — так же, как на ТВ.
-    // При перемотке звук не выключаем: VLCKit возвращает громкость с задержкой, и после перемотки было тихо секунду-две.
-    func waitForFrame(mute: Bool = true) { let wasMuted = waitingForFrame && (vlc.audio?.volume ?? 100) == 0; waitingForFrame = true; frameBaseline = vlc.time.intValue; waitStarted = Date(); loading.startAnimating(); loading.isHidden = false; if mute || wasMuted { vlc.audio?.volume = 0 } }
-    func switchQuality(_ i: Int) { pendingTime = vlc.time.intValue; selected = i; sourceIndex = 0; qualityButton.configuration?.title = label(playback.options[i].height); start() }
-    func seek(by delta: Int32) { seek(to: vlc.time.intValue + delta); flash(delta > 0 ? "+10 с" : "−10 с") }
+    // Источник не открылся. Сетевая ошибка — следующий адрес; формат, который AVPlayer не понимает, — тот же адрес через VLC.
+    func sourceFailed() {
+        let alternatives = playback.options[selected].alternatives.count
+        pendingTime = max(pendingTime, resumed ? engine.timeMs : 0)
+        if !usingVLC && !engine.failureIsNetwork { useEngine(vlc: true); start() }
+        else if sourceIndex < alternatives { sourceIndex += 1; useEngine(vlc: false); start() }
+        else if !usingVLC { useEngine(vlc: true); start() }
+        else { showError("Не удалось воспроизвести этот источник. Выберите другой перевод или качество.") }
+    }
+    func switchQuality(_ i: Int) {
+        selected = i; sourceIndex = 0; qualityButton.configuration?.title = label(playback.options[i].height)
+        guard let engine else { return } // субтитры ещё грузятся — серия стартует сразу с выбранным качеством
+        pendingTime = engine.timeMs; useEngine(vlc: false); start()
+    }
+    func seek(by delta: Int32) { seek(to: (engine?.timeMs ?? 0) + delta); flash(delta > 0 ? "+10 с" : "−10 с") }
     func seek(to position: Int32) {
-        let length = vlc.media?.length.intValue ?? 0
-        guard length > 0, vlc.isSeekable else { stateLabel.text = "Перемотка будет доступна после загрузки"; return }
+        let length = engine?.lengthMs ?? 0
+        guard let engine, length > 0, engine.isSeekable else { stateLabel.text = "Перемотка будет доступна после загрузки"; return }
         let target = max(0, min(length - 1000, position))
-        resumed = true; pendingTime = 0; waitForFrame(mute: false); vlc.time = VLCTime(int: target)
+        resumed = true; pendingTime = 0; engine.seek(to: target)
         updateNowPlaying(at: target)
         HistoryState.savePosition(playback.key, Int(target)); scheduleHide()
     }
-    func skipIntro() { seek(to: vlc.time.intValue + Self.skipStep); flash("Опенинг пропущен") }
+    func skipIntro() { seek(to: (engine?.timeMs ?? 0) + Self.skipStep); flash("Опенинг пропущен") }
     func flash(_ text: String) {
         seekHint.text = text; seekHint.layer.removeAllAnimations(); seekHint.alpha = 1
         UIView.animate(withDuration: 0.4, delay: 0.7, options: [.beginFromCurrentState]) { self.seekHint.alpha = 0 }
     }
     func tick() {
-        guard !isClosing else { return }
+        guard !isClosing, let engine else { return }
         ticks += 1
-        let length = vlc.media?.length.intValue ?? 0, now = max(0, vlc.time.intValue)
-        if vlc.isPlaying {
-            if !resumed && length > 0 {
-                resumed = true
-                let saved = pendingTime > 0 ? pendingTime : Int32(UserDefaults.standard.integer(forKey: playback.key))
-                if saved > 0 && saved < length - 60_000 { seek(to: saved) }; pendingTime = 0
-            }
-            if let file = subtitleFile, !subAttached { subAttached = vlc.addPlaybackSlave(file, type: .subtitle, enforce: true) == 0 }
-            if ticks % 30 == 0 && !ended { HistoryState.savePosition(playback.key, Int(now)); saveFraction(now, length) }
-        }
-        if waitingForFrame && ((vlc.isPlaying && vlc.hasVideoOut && vlc.time.intValue != frameBaseline) || Date().timeIntervalSince(waitStarted) > 12) {
-            waitingForFrame = false; loading.stopAnimating(); loading.isHidden = true; vlc.audio?.volume = 100
-        }
+        engine.poll()
+        let length = engine.lengthMs, now = max(0, engine.timeMs)
+        if !resumed && engine.isReady { resumed = true; pendingTime = 0 }
+        if engine.isPlaying && resumed && ticks % 30 == 0 && !ended { HistoryState.savePosition(playback.key, Int(now)); saveFraction(now, length) }
+        let busy = engine.isLoading
+        if busy != !loading.isHidden { loading.isHidden = !busy; if busy { loading.startAnimating() } else { loading.stopAnimating() } }
         // Экран не гаснет, пока серия идёт или грузится и пока идёт отсчёт до следующей; на паузе и после конца он засыпает как обычно.
-        let state = vlc.state
-        keepAwake(!errorShown && (countdown > 0 || waitingForFrame || (state != .paused && state != .ended && state != .stopped && state != .error)))
+        keepAwake(!errorShown && (countdown > 0 || (busy && !engine.failed) || (engine.isPlaying && !engine.isEnded)))
         if !(stateLabel.text ?? "").hasPrefix("Перемотка") || ticks % 6 == 0 {
-            setText(stateLabel, subtitleFile == nil ? "" : (subAttached ? "" : "Загрузка субтитров…"))
+            setText(stateLabel, engine.subtitlesReady ? "" : "Загрузка субтитров…")
         }
         if !chrome.isHidden { refreshChrome() }
-        video?.sync(timeMs: vlc.time.intValue, playing: vlc.isPlaying, rate: vlc.rate)
-        if reportedPlaying != vlc.isPlaying { video?.invalidate() }
-        if reportedPlaying != vlc.isPlaying || ticks % 10 == 0 { updateNowPlaying() }
+        if reportedPlaying != engine.isPlaying || ticks % 10 == 0 { updateNowPlaying() }
         // «Следующая серия»: на титрах в конце и с отсчётом после окончания.
         setFloating(upNextButton, visible: playback.hasNext && length > 0 && (ended || length - now < Self.creditsWindow))
-        if vlc.state == .ended && !ended { finishedEpisode() }
-        if vlc.state == .error {
-            if sourceIndex < playback.options[selected].alternatives.count { sourceIndex += 1; pendingTime = max(pendingTime, vlc.time.intValue); start() }
-            else { showError("Не удалось воспроизвести этот источник. Выберите другой перевод или качество.") }
-        }
+        if engine.isEnded && !ended { finishedEpisode() }
+        if engine.failed { sourceFailed() }
     }
     // Время, полоса и значок паузы обновляются, только пока управление видно: скрытая панель не перерисовывается дважды в секунду.
     func refreshChrome() {
-        let length = vlc.media?.length.intValue ?? 0, now = max(0, vlc.time.intValue)
-        if !dragging && length > 0 && slider.value != vlc.position { slider.value = vlc.position }
+        guard let engine else { return }
+        let length = engine.lengthMs, now = max(0, engine.timeMs)
+        let position = length > 0 ? min(1, Float(now) / Float(length)) : 0
+        if !dragging && length > 0 && slider.value != position { slider.value = position }
         if !dragging { setText(elapsedLabel, clock(now / 1000)); setText(remainingLabel, "−" + clock(max(0, length - now) / 1000)) }
-        let playing = vlc.isPlaying
+        let playing = engine.isPlaying
         if shownPlaying != playing {
             shownPlaying = playing
             playButton.configuration?.image = UIImage(systemName: playing ? "pause.fill" : "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 50, weight: .semibold))
@@ -314,7 +322,7 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
         ended = true; HistoryState.savePosition(playback.key, 0)
         hideWork?.cancel(); showPanel()
         // В окошке PiP приложение в фоне — следующую серию предложим, когда вернутся в плеер.
-        guard playback.hasNext, video?.active != true else { return }
+        guard playback.hasNext, pip?.active != true else { return }
         startCountdown()
     }
     func startCountdown() {
@@ -329,28 +337,28 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
     func cancelCountdown() { guard countdown > 0 else { return }; countdown = 0; countdownTimer?.invalidate(); upNextButton.configuration?.title = "Следующая серия" }
     func clock(_ s: Int32) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60) }
     func subMenuItems() -> [UIMenuElement] {
-        let ids = vlc.videoSubTitlesIndexes as? [NSNumber] ?? []
-        let names = vlc.videoSubTitlesNames as? [String] ?? []
-        var tracks = ids.enumerated().map { i, id in UIAction(title: id.intValue < 0 ? "Выключить" : (i < names.count ? names[i] : "Субтитры"), state: vlc.currentVideoSubTitleIndex == id.int32Value ? .on : .off) { [weak self] _ in self?.vlc.currentVideoSubTitleIndex = id.int32Value } }
+        guard let engine else { return [] }
+        var tracks = engine.subtitleTracks.map { t in UIAction(title: t.name, state: engine.subtitleTrack == t.id ? .on : .off) { [weak self] _ in self?.engine.subtitleTrack = t.id } }
         if tracks.isEmpty { tracks = [UIAction(title: "Нет дорожек", attributes: .disabled) { _ in }] }
-        let delay = String(format: "%+.1f с", Double(vlc.currentVideoSubTitleDelay) / 1e6).replacingOccurrences(of: ".", with: ",")
-        let timing = UIMenu(title: "Задержка · \(delay)", options: .displayInline, children: [UIAction(title: "Раньше на 0,5 с") { [weak self] _ in self?.vlc.currentVideoSubTitleDelay -= 500_000 }, UIAction(title: "Позже на 0,5 с") { [weak self] _ in self?.vlc.currentVideoSubTitleDelay += 500_000 }, UIAction(title: "Сбросить задержку") { [weak self] _ in self?.vlc.currentVideoSubTitleDelay = 0 }])
+        let delay = String(format: "%+.1f с", engine.subtitleDelay).replacingOccurrences(of: ".", with: ",")
+        let timing = UIMenu(title: "Задержка · \(delay)", options: .displayInline, children: [UIAction(title: "Раньше на 0,5 с") { [weak self] _ in self?.engine.subtitleDelay -= 0.5 }, UIAction(title: "Позже на 0,5 с") { [weak self] _ in self?.engine.subtitleDelay += 0.5 }, UIAction(title: "Сбросить задержку") { [weak self] _ in self?.engine.subtitleDelay = 0 }])
         return [UIMenu(options: .displayInline, children: tracks), timing]
     }
-    func showError(_ message: String) { guard presentedViewController == nil, !isClosing else { return }; vlc.pause(); errorShown = true; keepAwake(false); let alert = UIAlertController(title: "Yoru", message: message, preferredStyle: .alert); alert.addAction(UIAlertAction(title: "Закрыть", style: .default) { [weak self] _ in self?.closePlayer() }); present(alert, animated: true) }
+    func showError(_ message: String) { guard presentedViewController == nil, !isClosing else { return }; engine?.pause(); errorShown = true; keepAwake(false); let alert = UIAlertController(title: "Yoru", message: message, preferredStyle: .alert); alert.addAction(UIAlertAction(title: "Закрыть", style: .default) { [weak self] _ in self?.closePlayer() }); present(alert, animated: true) }
 
     // MARK: Chrome
     func showPanel() { hideWork?.cancel(); guard chrome.alpha < 1 else { return }; chrome.isHidden = false; refreshChrome(); UIView.animate(withDuration: 0.2) { self.chrome.alpha = 1 } }
     func hidePanel() { UIView.animate(withDuration: 0.3, animations: { self.chrome.alpha = 0 }) { _ in if self.chrome.alpha == 0 { self.chrome.isHidden = true } } }
-    func scheduleHide() { hideWork?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, !self.isClosing, self.vlc.isPlaying, !self.dragging else { return }; self.hidePanel() }; hideWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w) }
+    func scheduleHide() { hideWork?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, !self.isClosing, self.engine?.isPlaying == true, !self.dragging else { return }; self.hidePanel() }; hideWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w) }
     func playPause() {
         cancelCountdown()
-        if vlc.isPlaying { vlc.pause(); showPanel() }
-        else if vlc.state == .ended || ended { pendingTime = 0; HistoryState.savePosition(playback.key, 0); start() }
-        else { vlc.play(); scheduleHide() }
+        guard let engine else { return }
+        if engine.isPlaying { engine.pause(); showPanel() }
+        else if engine.isEnded || ended { pendingTime = 0; HistoryState.savePosition(playback.key, 0); start() }
+        else { engine.play(); scheduleHide() }
     }
-    func remotePlay() { if !vlc.isPlaying { playPause() } }
-    func remotePause() { if vlc.isPlaying { playPause() } }
+    func remotePlay() { if engine?.isPlaying == false { playPause() } }
+    func remotePause() { if engine?.isPlaying == true { playPause() } }
 
     // MARK: Now Playing — пауза с наушников, из пункта управления и с экрана блокировки.
     func startNowPlaying() {
@@ -373,7 +381,7 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
         on(c.skipForwardCommand) { [weak self] _ in self?.seek(by: 10_000) }
         on(c.skipBackwardCommand) { [weak self] _ in self?.seek(by: -10_000) }
         on(c.changePlaybackPositionCommand) { [weak self] e in if let e = e as? MPChangePlaybackPositionCommandEvent { self?.seek(to: Int32(e.positionTime * 1000)) } }
-        if playback.hasNext { on(c.nextTrackCommand) { [weak self] _ in guard let self, self.video?.active != true else { return }; self.closePlayer(next: true) } }
+        if playback.hasNext { on(c.nextTrackCommand) { [weak self] _ in guard let self, self.pip?.active != true else { return }; self.closePlayer(next: true) } }
         nowPlaying = [MPMediaItemPropertyTitle: episodeLabel.text ?? titleLabel.text ?? playback.title, MPMediaItemPropertyAlbumTitle: titleLabel.text ?? "", MPMediaItemPropertyArtist: "Yoru",
                       MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue]
         if episodeLabel.text != nil { nowPlaying[MPMediaItemPropertyArtist] = titleLabel.text }
@@ -388,11 +396,12 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
     }
     func updateNowPlaying(at time: Int32? = nil) {
         guard !isClosing else { return }
-        let length = vlc.media?.length.intValue ?? 0, now = max(0, time ?? vlc.time.intValue), playing = vlc.isPlaying
+        guard let engine else { return }
+        let length = engine.lengthMs, now = max(0, time ?? engine.timeMs), playing = engine.isPlaying
         reportedPlaying = playing
         if length > 0 { nowPlaying[MPMediaItemPropertyPlaybackDuration] = Double(length) / 1000 }
         nowPlaying[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Double(now) / 1000
-        nowPlaying[MPNowPlayingInfoPropertyPlaybackRate] = playing ? Double(vlc.rate) : 0
+        nowPlaying[MPNowPlayingInfoPropertyPlaybackRate] = playing ? Double(engine.rate) : 0
         nowPlaying[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlaying
         MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
@@ -413,8 +422,8 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
     @objc func seekStart() { dragging = true; cancelCountdown(); hideWork?.cancel() }
-    @objc func seekMove() { let length = vlc.media?.length.intValue ?? 0; let t = Int32(Float(length) * slider.value); elapsedLabel.text = clock(t / 1000); remainingLabel.text = "−" + clock(max(0, length - t) / 1000) }
-    @objc func seekEnd() { let length = vlc.media?.length.intValue ?? 0; dragging = false; seek(to: Int32(Float(length) * slider.value)) }
+    @objc func seekMove() { let length = engine?.lengthMs ?? 0; let t = Int32(Float(length) * slider.value); elapsedLabel.text = clock(t / 1000); remainingLabel.text = "−" + clock(max(0, length - t) / 1000) }
+    @objc func seekEnd() { let length = engine?.lengthMs ?? 0; dragging = false; seek(to: Int32(Float(length) * slider.value)) }
     @objc func togglePanel() { cancelCountdown(); if chrome.isHidden || chrome.alpha < 1 { showPanel(); scheduleHide() } else { hidePanel() } }
     @objc func doubleTapSeek(_ g: UITapGestureRecognizer) { cancelCountdown(); seek(by: g.location(in: view).x < view.bounds.midX ? -10_000 : 10_000) }
     // Ушли из приложения: место сохраняется. Если идущая серия ушла в окошко PiP — она продолжается,
@@ -423,8 +432,8 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
         guard !isClosing else { return }
         savePlace()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            guard let self, !self.isClosing, self.video?.active != true, UIApplication.shared.applicationState == .background else { return }
-            if self.vlc.isPlaying { self.vlc.pause(); self.showPanel() }
+            guard let self, !self.isClosing, self.pip?.active != true, UIApplication.shared.applicationState == .background else { return }
+            if self.engine?.isPlaying == true { self.engine.pause(); self.showPanel() }
         }
     }
     // Окошко PiP закрыли крестиком — пауза, как в YouTube; вернулись в приложение — досмотренная серия предлагает следующую.
@@ -435,16 +444,17 @@ final class PlayerController: UIViewController, VLCMediaPlayerDelegate {
     }
     // Место сохраняется уже при потере фокуса: из переключателя приложений плеер могут закрыть, не уводя его в фон.
     @objc func savePlace() {
-        let t = vlc.time.intValue
-        if !isClosing && resumed && !ended && t > 0 { HistoryState.savePosition(playback.key, Int(t)); saveFraction(t, vlc.media?.length.intValue ?? 0) }
+        guard let engine else { return }
+        let t = engine.timeMs
+        if !isClosing && resumed && !ended && t > 0 { HistoryState.savePosition(playback.key, Int(t)); saveFraction(t, engine.lengthMs) }
     }
     func closePlayer(next: Bool = false) {
         guard !isClosing else { return }
-        let t = vlc.time.intValue, l = vlc.media?.length.intValue ?? 0
+        let t = engine?.timeMs ?? 0, l = engine?.lengthMs ?? 0
         // Засчитываем, если досмотрено 90% или (после середины) осталось ≤ 3 минут — эндинг и превью.
         let done = next || ended || (l > 0 && t > 0 && (Double(t) >= Double(l) * 0.9 || (Double(t) >= Double(l) * 0.5 && l - t <= 180_000)))
         if resumed && !ended && t > 0 { HistoryState.savePosition(playback.key, Int(t)); saveFraction(t, l) }
-        isClosing = true; timer?.invalidate(); countdownTimer?.invalidate(); hideWork?.cancel(); video?.stop(); vlc.stop(); if video == nil { vlc.drawable = nil }
+        isClosing = true; timer?.invalidate(); countdownTimer?.invalidate(); hideWork?.cancel(); pip?.stop(); engine?.stop()
         stopNowPlaying()
         UIApplication.shared.isIdleTimerDisabled = false; if let file = subtitleFile { try? FileManager.default.removeItem(at: file) }
         if UIDevice.current.userInterfaceIdiom == .phone, let scene = view.window?.windowScene { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
