@@ -18,20 +18,17 @@ jobs:
           - os: windows-latest
             name: win-x64
             bundles: nsis
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             name: linux-x86_64
             bundles: appimage,deb
-          - os: ubuntu-22.04-arm
+          - os: ubuntu-24.04-arm
             name: linux-arm64
             bundles: appimage
+          # Обе архитектуры на одной машине: очередь к macOS у GitHub длинная
           - os: macos-latest
-            name: mac-x64
+            name: mac
             bundles: app,dmg
-            target: x86_64-apple-darwin
-          - os: macos-latest
-            name: mac-arm64
-            bundles: app,dmg
-            target: aarch64-apple-darwin
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -42,7 +39,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.targets }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -69,8 +66,10 @@ jobs:
         working-directory: desktop-tauri
         shell: bash
         run: |
-          if [ -n "${{ matrix.target }}" ]; then
-            npx tauri build --bundles ${{ matrix.bundles }} --target ${{ matrix.target }}
+          if [ -n "${{ matrix.targets }}" ]; then
+            for target in $(echo "${{ matrix.targets }}" | tr ',' ' '); do
+              npx tauri build --bundles ${{ matrix.bundles }} --target "$target"
+            done
           else
             npx tauri build --bundles ${{ matrix.bundles }}
           fi
@@ -80,15 +79,18 @@ jobs:
         run: |
           V=$(node -p "require('./desktop-tauri/src-tauri/tauri.conf.json').version")
           V=${V/+/.}
-          B=desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle
+          B=desktop-tauri/src-tauri/target/release/bundle
           mkdir -p out
           case "${{ matrix.name }}" in
             win-x64)      cp "$B"/nsis/*-setup.exe "out/Yoru-Anime-$V-win-x64-setup.exe" ;;
             linux-x86_64) cp "$B"/appimage/*.AppImage "out/Yoru-Anime-$V-linux-x86_64.AppImage"
                           cp "$B"/deb/*.deb "out/Yoru-Anime-$V-linux-amd64.deb" ;;
             linux-arm64)  cp "$B"/appimage/*.AppImage "out/Yoru-Anime-$V-linux-arm64.AppImage" ;;
-            mac-*)        ditto -c -k --keepParent "$B/macos/Yoru.app" "out/Yoru-Anime-$V-${{ matrix.name }}.zip"
-                          cp "$B"/dmg/*.dmg "out/Yoru-Anime-$V-${{ matrix.name }}.dmg" ;;
+            mac)          for pair in mac-arm64:aarch64-apple-darwin mac-x64:x86_64-apple-darwin; do
+                            M="desktop-tauri/src-tauri/target/${pair#*:}/release/bundle"
+                            ditto -c -k --keepParent "$M/macos/Yoru.app" "out/Yoru-Anime-$V-${pair%%:*}.zip"
+                            cp "$M"/dmg/*.dmg "out/Yoru-Anime-$V-${pair%%:*}.dmg"
+                          done ;;
           esac
           ls -la out
 
