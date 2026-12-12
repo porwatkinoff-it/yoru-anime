@@ -47,7 +47,7 @@ function card(it, { progress = null, fresh = false } = {}) {
   keep(it);
   const p = progress != null ? `<div class="progress"><i style="width:${Math.round(progress * 100)}%"></i></div>` : '';
   const m = Sh.mark(it);
-  return `<button class="card${markAttrs(m)}" data-open="${it.id}"><div class="poster">${img(it.posterSmall)}${Sh.uhdBadge(it)}${fresh ? '<span class="badge-new">НОВАЯ СЕРИЯ</span>' : ''}${p}${markHTML(m)}</div><div class="t">${esc(it.title)}</div>${Sh.capHTML(it)}</button>`;
+  return `<button class="card${markAttrs(m)}" data-open="${it.id}"><div class="poster">${img(it.posterSmall)}${Sh.uhdBadge(it)}${Sh.airedBadge(it)}${fresh ? '<span class="badge-new">НОВАЯ СЕРИЯ</span>' : ''}${p}${markHTML(m)}</div><div class="t">${esc(it.title)}</div>${Sh.capHTML(it)}</button>`;
 }
 function wideCard(it, label, progress) {
   keep(it);

@@ -20,13 +20,20 @@ async function json(path) {
 const fresh = (map, ttl) => { const now = Date.now(), out = {}; for (const [k, v] of Object.entries(map || {})) if (now - v[1] < ttl) out[k] = v; return out; };
 
 // ---------- Оценки ----------
-const scores = fresh(S.get('shiki-scores', {}), 3 * DAY);   // malId → [оценка, время]
+// malId → [оценка, время, вышло серий, всего серий, выходит ли сейчас]
+const scores = fresh(S.get('shiki-scores', {}), 3 * DAY);
+// Запись старого вида (без серий) и онгоинг старше 6 часов переспрашиваем: серии выходят чаще, чем меняется оценка.
+const current = mal => { const v = scores[mal]; return !!v && v.length >= 5 && (!v[4] || Date.now() - v[1] < DAY / 4); };
+// Сколько серий вышло у онгоинга, как на Шикимори: «3 / 12», а если всего неизвестно — «1180 / ?».
+export const aired = it => { const v = it.malId > 0 && scores[it.malId]; return v && v[4] && v[2] > 0 ? { out: v[2], total: v[3] } : null; };
+const airedText = it => { const a = aired(it); return a ? `${a.out} / ${a.total || '?'}` : ''; };
+export const airedBadge = it => { const t = airedText(it); return `<span class="badge-aired" data-aired="${it.id}" title="Вышло серий / всего" ${t ? '' : 'hidden'}>${t}</span>`; };
 const asked = new Set(), queue = new Set();
 let running = false, saveTimer = 0;
 export const score = it => it.malId > 0 && scores[it.malId] ? scores[it.malId][0] : null;
 const keep = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => S.set('shiki-scores', scores), 2000); };
 function want(mal) {
-  if (!(mal > 0) || scores[mal] || asked.has(mal)) return;
+  if (!(mal > 0) || current(mal) || asked.has(mal)) return;
   asked.add(mal); queue.add(mal);
   if (!running) { running = true; setTimeout(drain, 400); }
 }
@@ -36,9 +43,9 @@ async function drain() {
     try {
       const list = await json('/api/animes?limit=50&ids=' + ids.join(','));
       const now = Date.now(), got = {};
-      for (const o of list || []) got[o.id] = +o.score || 0;
+      for (const o of list || []) got[o.id] = [+o.score || 0, now, +o.episodes_aired || 0, +o.episodes || 0, o.status === 'ongoing' ? 1 : 0];
       // Нет у Шикимори — запоминаем 0, чтобы не спрашивать снова.
-      for (const id of ids) scores[id] = [got[id] || 0, now];
+      for (const id of ids) { scores[id] = got[id] || [0, now, 0, 0, 0]; asked.delete(id); }
       paint('shiki', ids);
     } catch { ids.forEach(id => asked.delete(id)); }
     await new Promise(f => setTimeout(f, 400));
@@ -107,6 +114,7 @@ function paint(kind, ids) {
       document.querySelectorAll(`[data-mal="${id}"]`).forEach(el => {
         const it = items.get(+(el.dataset.sk || el.dataset.skd)); if (!it) return;
         el.innerHTML = el.dataset.sk ? caption(it) : sc('365', it.score) + sc('Shiki', score(it));
+        document.querySelectorAll(`[data-aired="${it.id}"]`).forEach(b => { const t = airedText(it); b.textContent = t; b.hidden = !t; });
       });
     } else document.querySelectorAll(`[data-uhd="${id}"]`).forEach(el => { el.hidden = !hasUhd(id); });
   }
@@ -123,7 +131,7 @@ export async function text(it) {
     const o = await json('/api/animes/' + id);
     const t = String(o.description || '').replace(/\[[^\]]*\]/g, '').replace(/\r/g, '').trim();
     S.set('shiki-text-' + id, [t, Date.now()]);
-    if (+o.score > 0) { scores[id] = [+o.score, Date.now()]; keep(); paint('shiki', [id]); }
+    if (+o.score > 0) { scores[id] = [+o.score, Date.now(), +o.episodes_aired || 0, +o.episodes || 0, o.status === 'ongoing' ? 1 : 0]; keep(); paint('shiki', [id]); }
     return t;
   } catch { return ''; }
 }

@@ -10,6 +10,15 @@ import AuthenticationServices
     static let site = "https://shikimori.io"
     @Published private(set) var scores: [Int: Double] = [:]
     private var stamps: [Int: Double] = [:]
+    // Сколько серий вышло у онгоинга, как на Шикимори: «3 / 12», а если всего неизвестно — «1180 / ?».
+    struct Aired { let out: Int, total: Int, ongoing: Bool; var text: String? { ongoing && out > 0 ? "\(out) / \(total > 0 ? "\(total)" : "?")" : nil } }
+    @Published private(set) var airedInfo: [Int: Aired] = [:]
+    func aired(_ item: AnimeItem) -> String? { item.malId > 0 ? airedInfo[item.malId]?.text : nil }
+    // Запись старого вида (без серий) и онгоинг старше 6 часов переспрашиваем: серии выходят чаще, чем меняется оценка.
+    private func current(_ id: Int) -> Bool {
+        guard scores[id] != nil, let a = airedInfo[id] else { return false }
+        return !a.ongoing || Date().timeIntervalSince1970 - (stamps[id] ?? 0) < 6 * 3600
+    }
     private var queue = Set<Int>(), asked = Set<Int>()
     private var running = false
     private static let ttl: Double = 3 * 24 * 3600
@@ -17,14 +26,14 @@ import AuthenticationServices
     init() {
         if let d = UserDefaults.standard.dictionary(forKey: "shiki-scores") as? [String: [Double]] {
             let now = Date().timeIntervalSince1970
-            for (k, v) in d { if let id = Int(k), v.count == 2, now - v[1] < Self.ttl { scores[id] = v[0]; stamps[id] = v[1] } }
+            for (k, v) in d { if let id = Int(k), v.count >= 2, now - v[1] < Self.ttl { scores[id] = v[0]; stamps[id] = v[1]; if v.count >= 5 { airedInfo[id] = Aired(out: Int(v[2]), total: Int(v[3]), ongoing: v[4] > 0) } } }
         }
     }
 
     func score(_ item: AnimeItem) -> Double? { item.malId > 0 ? scores[item.malId] : nil }
     func want(_ item: AnimeItem) {
         let id = item.malId
-        guard id > 0, scores[id] == nil, !asked.contains(id) else { return }
+        guard id > 0, !current(id), !asked.contains(id) else { return }
         #if DEBUG
         if QA.has("--fixtures") { return }
         #endif
@@ -52,19 +61,21 @@ import AuthenticationServices
             asked.subtract(ids); return   // попробуем при следующем показе
         }
         let now = Date().timeIntervalSince1970
-        var got: [Int: Double] = [:]
+        var got: [Int: Double] = [:], eps: [Int: Aired] = [:]
         for o in a {
             guard let id = (o["id"] as? NSNumber)?.intValue else { continue }
             let s = (o["score"] as? String).flatMap(Double.init) ?? (o["score"] as? NSNumber)?.doubleValue ?? 0
             got[id] = s
+            eps[id] = Aired(out: (o["episodes_aired"] as? NSNumber)?.intValue ?? 0, total: (o["episodes"] as? NSNumber)?.intValue ?? 0, ongoing: o["status"] as? String == "ongoing")
         }
         // Нет у Шикимори — запоминаем 0, чтобы не спрашивать снова и показывать оценку MAL.
-        for id in ids { stamps[id] = now; if got[id] == nil { got[id] = 0 } }
-        scores.merge(got) { $1 }
+        for id in ids { stamps[id] = now; if got[id] == nil { got[id] = 0 }; if eps[id] == nil { eps[id] = Aired(out: 0, total: 0, ongoing: false) } }
+        asked.subtract(ids)
+        scores.merge(got) { $1 }; airedInfo.merge(eps) { $1 }
     }
     private func save() {
         var d: [String: [Double]] = [:]
-        for (id, s) in scores { d["\(id)"] = [s, stamps[id] ?? 0] }
+        for (id, s) in scores { d["\(id)"] = [s, stamps[id] ?? 0] + (airedInfo[id].map { [Double($0.out), Double($0.total), $0.ongoing ? 1 : 0] } ?? []) }
         UserDefaults.standard.set(d, forKey: "shiki-scores")
     }
 
@@ -126,7 +137,7 @@ import AuthenticationServices
         let raw = o["description"] as? String ?? ""
         let t = raw.replacingOccurrences(of: "\\[[^\\]]*\\]", with: "", options: .regularExpression).replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         texts[id] = t
-        if let s = (o["score"] as? String).flatMap(Double.init), s > 0 { scores[id] = s; stamps[id] = Date().timeIntervalSince1970 }
+        if let s = (o["score"] as? String).flatMap(Double.init), s > 0 { scores[id] = s; stamps[id] = Date().timeIntervalSince1970; airedInfo[id] = Aired(out: (o["episodes_aired"] as? NSNumber)?.intValue ?? 0, total: (o["episodes"] as? NSNumber)?.intValue ?? 0, ongoing: o["status"] as? String == "ongoing") }
         d.set([t, Date().timeIntervalSince1970], forKey: key)
     }
 

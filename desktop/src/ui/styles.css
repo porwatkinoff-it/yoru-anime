@@ -344,6 +344,17 @@ svg.inline { width: 16px; height: 16px; vertical-align: -3px; }
 #reader .r-pages { position: absolute; inset: 0; }
 #reader .r-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
 #reader .r-img.on { visibility: visible; }
+/* Лента (манхва): страницы подряд одной ширины, прокрутка вниз. */
+#reader.strip .r-pages { overflow-y: auto; overflow-x: hidden; overflow-anchor: none; }
+#reader .r-strip { position: relative; width: min(var(--rw, 800px), 100%); margin: 0 auto; padding-bottom: 90px; text-align: center; }
+#reader .r-slot { aspect-ratio: 2 / 3; position: relative; }
+#reader .r-slot.ok { aspect-ratio: auto; }
+#reader .r-slot img { display: block; width: 100%; height: auto; }
+#reader .r-slot:not(.ok) img { visibility: hidden; position: absolute; }
+#reader .r-slot.bad::after { content: 'Страница не загрузилась. Нажмите, чтобы повторить.'; position: absolute; inset: 0; display: grid; place-items: center; color: #c5ccd8; font-size: 15px; cursor: pointer; }
+#reader .r-next, #reader .r-end { margin: 40px auto 0; }
+#reader .r-end { color: #8f98a8; }
+#reader:not(.strip) .r-w { display: none; }
 #reader .r-msg { position: absolute; inset: 0; display: grid; place-items: center; color: #c5ccd8; text-align: center; padding: 40px; pointer-events: none; font-size: 15px; }
 #reader .r-msg:empty { display: none; }
 #reader .r-top, #reader .r-bottom { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 16px 24px; transition: opacity .25s; }
@@ -368,7 +379,8 @@ svg.inline { width: 16px; height: 16px; vertical-align: -3px; }
 .meta .score-text:empty { display: none; }
 .meta .sc { font-size: 15px; } .meta .sc i { font-size: 12px; }
 .badge-4k { position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 7px; background: rgba(4, 5, 8, .86); color: #ffd36e; font-size: 11px; font-weight: 800; letter-spacing: .4px; border: 1px solid rgba(255, 211, 110, .45); }
-.badge-4k[hidden] { display: none; }
+.badge-4k[hidden], .badge-aired[hidden] { display: none; }
+.badge-aired { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 7px; background: rgba(4, 5, 8, .86); color: #f2f5fb; font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; border: 1px solid rgba(255, 255, 255, .18); }
 .tag-4k { padding: 1px 7px; border-radius: 6px; color: #ffd36e; border: 1px solid rgba(255, 211, 110, .5); font-weight: 800; font-size: 12px; }
 .btn.danger { background: #c62f3a; color: #fff; }
 .btn.danger:hover { background: #dc3b47; }

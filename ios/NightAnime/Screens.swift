@@ -213,6 +213,7 @@ struct PosterCard: View {
     @EnvironmentObject var downloads: DownloadCenter
     @ObservedObject var uhd = UHD.shared
     @ObservedObject var shiki = ShikiAccount.shared
+    @ObservedObject var scores = Shikimori.shared
     let item: AnimeItem
     var progress: Double? = nil
     var caption: String? = nil
@@ -226,7 +227,10 @@ struct PosterCard: View {
             }
             .overlay(alignment: .bottomTrailing) { if let mark { StatusCorner(mark: mark) } }
             .overlay(alignment: .topLeading) {
-                if store.hasNew(item) { Text("НОВАЯ СЕРИЯ").font(.system(size: 9, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.fresh, in: Capsule()).padding(6) }
+                VStack(alignment: .leading, spacing: 4) {
+                    if store.hasNew(item) { Text("НОВАЯ СЕРИЯ").font(.system(size: 9, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.fresh, in: Capsule()) }
+                    if let aired = scores.aired(item) { AiredBadge(text: aired) }
+                }.padding(6)
             }
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 4) {
@@ -241,8 +245,18 @@ struct PosterCard: View {
             }.font(.system(size: 12)).lineLimit(1)
         }
         .frame(width: width).statusTile(mark).contentShape(Rectangle())
-        .onAppear { uhd.want(item, store: store) }
+        .onAppear { uhd.want(item, store: store); scores.want(item) }
         .accessibilityElement(children: .combine)
+    }
+}
+// Вышло серий / всего у онгоинга (данные Шикимори).
+struct AiredBadge: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 3).background(Night.bg.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.18)))
+            .accessibilityLabel("Вышло серий: " + text.replacingOccurrences(of: " / ", with: " из ").replacingOccurrences(of: "?", with: "неизвестно"))
     }
 }
 struct ShelfRow<Content: View>: View {

@@ -268,7 +268,12 @@ public class MainActivity extends Activity {
   FrameLayout frame=new FrameLayout(this);frame.setBackground(bg(SURFACE,12));frame.setClipToOutline(true);
   ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);frame.addView(img,new FrameLayout.LayoutParams(-1,-1));
   poster(img,item.optString("posterUrlSmall"),item.optString("posterUrl"),(int)(width*1.5f));
-  if(State.hasNew(this,item.optInt("id"))){TextView n=bold("НОВАЯ СЕРИЯ",9,ON_ACCENT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(FRESH,999));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);lp.setMargins(dp(6),dp(6),0,0);frame.addView(n,lp);}
+  State.withMal(this,item);int mal=item.optInt("myAnimeListId");
+  LinearLayout tags=column();{FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);lp.setMargins(dp(6),dp(6),0,0);frame.addView(tags,lp);}
+  if(State.hasNew(this,item.optInt("id"))){TextView n=bold("НОВАЯ СЕРИЯ",9,ON_ACCENT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(FRESH,999));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(0,0,0,dp(4));tags.addView(n,lp);}
+  // Вышло серий / всего у онгоинга (данные Шикимори).
+  if(mal>0){Shikimori.want(this,mal);TextView n=bold("",10,TEXT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(0xd9040508,6));tags.addView(n,new LinearLayout.LayoutParams(-2,-2));
+   Runnable show=()->{String t=Shikimori.airedText(mal);changeText(n,t);n.setVisibility(t.isEmpty()?View.GONE:View.VISIBLE);};show.run();live(n,show);}
   boolean dl=!tv&&hasDownload(item.optInt("id"));
   if(dl){TextView d=bold("↓",13,TEXT);d.setGravity(Gravity.CENTER);d.setBackground(bg(0xb3040508,999));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END);lp.setMargins(0,dp(6),dp(6),0);frame.addView(d,lp);}
   if(item.optInt("id")>0){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);lp.setMargins(0,dp(9),dp(dl?32:6),0);frame.addView(uhdBadge(item.optInt("id")),lp);}
@@ -279,11 +284,11 @@ public class MainActivity extends Activity {
   c.addView(name,new LinearLayout.LayoutParams(width,-2));
   TextView m=text("",12,MUTED);m.setSingleLine(true);m.setEllipsize(android.text.TextUtils.TruncateAt.END);
   if(caption!=null)m.setText(caption);
-  else{String rest=item.optInt("year")>0?""+item.optInt("year"):item.optString("typeTitle");m.setText(scores(item,rest,false));int mal=item.optInt("myAnimeListId");if(mal>0&&!Shikimori.known(mal)){Shikimori.want(this,mal);live(m,()->changeText(m,scores(item,rest,false)));}}
+  else{String rest=item.optInt("year")>0?""+item.optInt("year"):item.optString("typeTitle");m.setText(scores(item,rest,false));if(mal>0&&Shikimori.score(mal)<=0){live(m,()->changeText(m,scores(item,rest,false)));}}
   c.addView(m,new LinearLayout.LayoutParams(width,-2));
   c.setOnFocusChangeListener((v,f)->{ring.setVisibility(f?View.VISIBLE:View.INVISIBLE);if(f&&tv)unclip(v);v.animate().scaleX(f&&tv?1.06f:1).scaleY(f&&tv?1.06f:1).setDuration(130).start();if(f&&tv)scrollIntoView(v);});
   c.setOnClickListener(v->openDetail(item,resume));
-  State.withMal(this,item);if(item.optInt("myAnimeListId")>0){Runnable mk=()->applyMark(c,frame,shikiMark(Shikimori.rate(this,item)));mk.run();live(c,mk);}
+  if(mal>0){Runnable mk=()->applyMark(c,frame,shikiMark(Shikimori.rate(this,item)));mk.run();live(c,mk);}
   return c;
  }
  // ───────────── Плитки со статусом ─────────────
