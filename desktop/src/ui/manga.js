@@ -405,25 +405,89 @@ function downloadDialog(d) {
 }
 
 // ---------- Читалка ----------
-// Одна страница на экране. Соседние страницы заранее декодируются, поэтому листание мгновенное.
-// ← → / Пробел / PgUp PgDn / щелчок по краям — листать; Esc — закрыть.
+// Два вида. «Страницы»: одна страница на экране, соседние заранее декодируются, поэтому листание мгновенное.
+// «Лента»: страницы главы подряд, прокрутка вниз — для манхвы, где одна «страница» в несколько экранов высотой.
+// Вид выбирается сам (по типу тайтла и пропорциям картинок), кнопка в шапке меняет его и запоминает для тайтла.
+// ← → / Пробел / PgUp PgDn / щелчок по краям — листать; ↑ ↓ — прокрутка ленты; + − — ширина ленты; Esc — закрыть.
+const STRIP_WIDTHS = [480, 600, 720, 800, 900, 1000, 1200, 1400, 1600];
+const isLong = im => im.naturalWidth > 0 && im.naturalHeight / im.naturalWidth > 2.2;
+const modeKey = m => 'reader-mode-' + mid(m);
+const stripByDefault = m => /манхва|маньхуа|вебтун|webtoon|manhwa|manhua/i.test(m.meta || '');
 function openReader(d, index, startPage, offline, onClose) {
   const m = d.item;
   const el = document.createElement('div'); el.id = 'reader'; el.tabIndex = -1;
   el.innerHTML = `<div class="r-pages"></div><div class="r-msg"></div>
     <div class="r-top"><button class="pbtn" data-r="close" aria-label="Закрыть">${ico.back}</button><div class="titles"><b>${esc(m.title)}</b><span class="r-ch"></span></div><div class="p-spacer"></div>
+    <button class="pbtn r-w" data-r="narrow" aria-label="Уже" title="Уже (−)">−</button><button class="pbtn r-w" data-r="wide" aria-label="Шире" title="Шире (+)">+</button><button class="pbtn" data-r="mode"></button>
     <button class="pbtn" data-r="prevch">‹ Глава</button><button class="pbtn" data-r="nextch">Глава ›</button></div>
     <div class="r-bottom"><input type="range" class="r-slider" min="1" value="1"><span class="r-count"></span></div>`;
   document.body.append(el); el.focus();
   const box = $('.r-pages', el), msg = $('.r-msg', el), slider = $('.r-slider', el);
   let urls = [], cur = 0, ch = null, gen = 0, imgs = new Map(), hideT;
+  let strip = S.get(modeKey(m), stripByDefault(m) ? 'strip' : 'page') === 'strip', width = S.get('reader-width', 800), slots = [], io = null;
   const showChrome = () => { el.classList.remove('idle'); clearTimeout(hideT); hideT = setTimeout(() => el.classList.add('idle'), 2500); };
   const imgAt = i => {
     let im = imgs.get(i);
-    if (!im) { im = new Image(); im.decoding = 'async'; im.className = 'r-img'; im.draggable = false; im.src = urls[i]; im.onerror = () => { if (i === cur) msg.textContent = 'Страница не загрузилась. Нажмите, чтобы повторить.'; }; imgs.set(i, im); box.append(im); im.decode?.().catch(() => {}); }
+    if (!im) { im = new Image(); im.decoding = 'async'; im.className = 'r-img'; im.draggable = false; im.src = urls[i]; im.onload = () => { if (isLong(im) && !strip && S.get(modeKey(m)) == null && imgs.get(i) === im) setMode(true); }; im.onerror = () => { if (i === cur) msg.textContent = 'Страница не загрузилась. Нажмите, чтобы повторить.'; }; imgs.set(i, im); box.append(im); im.decode?.().catch(() => {}); }
     return im;
   };
+  // ---------- Лента ----------
+  const paintMode = () => {
+    el.classList.toggle('strip', strip); el.style.setProperty('--rw', width + 'px');
+    const b = $('[data-r=mode]', el); b.textContent = strip ? 'Лента' : 'Страницы'; b.title = strip ? 'Показывать по одной странице' : 'Показывать лентой с прокруткой';
+  };
+  const setMode = on => { strip = on; S.set(modeKey(m), on ? 'strip' : 'page'); paintMode(); if (urls.length) start(cur); };
+  // Место чтения — доля высоты страницы, которая сейчас у верхнего края окна: при смене ширины текст не уезжает.
+  const keepPlace = change => {
+    const s = slots[topSlot()]; if (!s) return change();
+    const part = (box.scrollTop - s.offsetTop) / Math.max(1, s.offsetHeight);
+    change(); box.scrollTop = s.offsetTop + part * s.offsetHeight;
+  };
+  const topSlot = () => { let k = 0; while (k + 1 < slots.length && slots[k + 1].offsetTop <= box.scrollTop + 1) k++; return k; };
+  const setWidth = d => {
+    const now = STRIP_WIDTHS.findIndex(w => w >= width), w = STRIP_WIDTHS[Math.max(0, Math.min(STRIP_WIDTHS.length - 1, (now < 0 ? 3 : now) + d))];
+    if (w === width) return;
+    keepPlace(() => { width = w; el.style.setProperty('--rw', w + 'px'); }); S.set('reader-width', w);
+  };
+  const loadSlot = s => {
+    if (s.firstElementChild) return;
+    const im = new Image(), i = +s.dataset.i; im.decoding = 'async'; im.draggable = false; im.alt = '';
+    im.onload = () => {
+      // Страница выше окна получила настоящую высоту — сдвигаем прокрутку на разницу, чтобы картинка на экране не прыгала.
+      const above = s.offsetTop + s.offsetHeight <= box.scrollTop + 1, was = s.offsetHeight;
+      s.classList.add('ok'); s.classList.remove('bad');
+      if (above) box.scrollTop += s.offsetHeight - was;
+      onScroll();
+    };
+    im.onerror = () => { im.remove(); s.classList.add('bad'); };
+    im.src = s.dataset.retry ? urls[i] + (urls[i].includes('?') ? '&' : '?') + 'r=' + Date.now() : urls[i];
+    s.append(im);
+  };
+  const clearStrip = () => { io?.disconnect(); io = null; slots = []; $('.r-strip', box)?.remove(); };
+  const startStrip = i => {
+    clearStrip(); imgs.forEach(im => im.remove()); imgs = new Map(); msg.textContent = '';
+    const list = document.createElement('div'); list.className = 'r-strip';
+    list.innerHTML = urls.map((_, k) => `<div class="r-slot" data-i="${k}"></div>`).join('') + (index < chapters().length - 1 ? '<button class="btn primary r-next" data-r="nextch">Следующая глава</button>' : '<p class="r-end">Это последняя глава</p>');
+    box.append(list); slots = [...list.querySelectorAll('.r-slot')];
+    box.scrollTop = slots[i]?.offsetTop || 0;
+    io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) loadSlot(e.target); }), { root: box, rootMargin: '250% 0px' });
+    slots.forEach(s => io.observe(s));
+    mark(i);
+  };
+  const mark = i => { cur = i; $('.r-count', el).textContent = `${cur + 1} / ${urls.length}`; slider.max = urls.length; slider.value = cur + 1; savePage(m, ch, cur, urls.length); };
+  const atEnd = () => box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+  const onScroll = () => {
+    if (!strip || !slots.length || !el.isConnected) return;
+    // Последняя страница (глава прочитана) засчитывается, только когда её низ показался на экране.
+    const last = slots.length - 1, s = slots[last], seen = s.classList.contains('ok') && s.offsetTop + s.offsetHeight <= box.scrollTop + box.clientHeight + 4;
+    const i = seen ? last : Math.min(topSlot(), Math.max(0, last - 1));
+    if (i !== cur) mark(i);
+  };
+  const scrollStep = (part, smooth = true) => box.scrollBy({ top: box.clientHeight * part, behavior: smooth ? 'smooth' : 'auto' });
+  const start = i => { if (strip) startStrip(Math.max(0, Math.min(urls.length - 1, i))); else { clearStrip(); show(i); } };
+
   const show = i => {
+    if (strip) { box.scrollTop = slots[i]?.offsetTop ?? box.scrollTop; return; }
     cur = Math.max(0, Math.min(urls.length - 1, i));
     msg.textContent = '';
     for (let k = cur - 2; k <= cur + 2; k++) if (k >= 0 && k < urls.length) imgAt(k);
@@ -439,26 +503,28 @@ function openReader(d, index, startPage, offline, onClose) {
     const g = ++gen; index = i; ch = list[i];
     $('.r-ch', el).textContent = chapterTitle(ch);
     $('[data-r=prevch]', el).disabled = i <= 0; $('[data-r=nextch]', el).disabled = i >= list.length - 1;
-    imgs.forEach(im => im.remove()); imgs = new Map(); urls = [];
+    imgs.forEach(im => im.remove()); imgs = new Map(); clearStrip(); urls = [];
     msg.innerHTML = '<div class="spinner"></div>';
     try {
       const files = savedFiles(m, ch);
       const u = files ? files.map(imgURL) : (await pages(m, ch)).map(imgURL);
       if (g !== gen) return;
-      urls = u; show(pageNo === -1 ? urls.length - 1 : Math.min(pageNo || 0, urls.length - 1));
+      urls = u; start(pageNo === -1 ? urls.length - 1 : Math.min(pageNo || 0, urls.length - 1));
     } catch (e) { if (g === gen) msg.textContent = errText(e); }
   }
-  const next = () => { if (!urls.length) return; if (cur < urls.length - 1) show(cur + 1); else if (index < chapters().length - 1) loadChapter(index + 1, 0); else { showChrome(); toast('Это последняя глава'); } };
-  const prev = () => { if (!urls.length) return; if (cur > 0) show(cur - 1); else if (index > 0) loadChapter(index - 1, -1); };
-  const close = () => { gen++; el.remove(); document.removeEventListener('keydown', key, true); clearTimeout(hideT); onClose?.(); };
+  const next = () => { if (!urls.length) return; if (strip && !atEnd()) return scrollStep(.85); if (strip) { onScroll(); if (index < chapters().length - 1) loadChapter(index + 1, 0); else toast('Это последняя глава'); return; } if (cur < urls.length - 1) show(cur + 1); else if (index < chapters().length - 1) loadChapter(index + 1, 0); else { showChrome(); toast('Это последняя глава'); } };
+  const prev = () => { if (!urls.length) return; if (strip) { if (box.scrollTop > 2) scrollStep(-.85); else if (index > 0) loadChapter(index - 1, 0); return; } if (cur > 0) show(cur - 1); else if (index > 0) loadChapter(index - 1, -1); };
+  const close = () => { gen++; io?.disconnect(); el.remove(); document.removeEventListener('keydown', key, true); clearTimeout(hideT); onClose?.(); };
   const key = e => {
     if ($('.modal-back')) return;
     const k = e.key;
     if (k === 'Escape' || k === 'Backspace') close();
+    else if (strip && (k === 'ArrowDown' || k === 'ArrowUp')) scrollStep(k === 'ArrowDown' ? .2 : -.2, !e.repeat);
+    else if (strip && (k === '+' || k === '=' || k === '-') && !e.metaKey && !e.ctrlKey) setWidth(k === '-' ? -1 : 1);
     else if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) next();
     else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) prev();
     else if (k === 'Home' && urls.length) show(0);
-    else if (k === 'End' && urls.length) show(urls.length - 1);
+    else if (k === 'End' && urls.length) { if (strip) box.scrollTop = box.scrollHeight; else show(urls.length - 1); }
     else if (k === 'f' || k === 'F') { el.requestFullscreen ? (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()) : null; }
     else return;
     e.preventDefault(); e.stopPropagation();
@@ -467,16 +533,21 @@ function openReader(d, index, startPage, offline, onClose) {
   el.addEventListener('mousemove', showChrome);
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-r]');
-    if (b) { const a = b.dataset.r; if (a === 'close') close(); if (a === 'prevch') loadChapter(index - 1, 0); if (a === 'nextch') loadChapter(index + 1, 0); return; }
+    if (b) { const a = b.dataset.r; if (a === 'close') close(); if (a === 'prevch') loadChapter(index - 1, 0); if (a === 'nextch') { if (strip) onScroll(); loadChapter(index + 1, 0); } if (a === 'mode') setMode(!strip); if (a === 'narrow') setWidth(-1); if (a === 'wide') setWidth(1); return; }
     if (e.target.closest('.r-top, .r-bottom')) return;
+    if (strip) {
+      const s = e.target.closest('.r-slot.bad'); if (s) { s.classList.remove('bad'); s.dataset.retry = 1; loadSlot(s); return; }
+      el.classList.toggle('idle'); return;
+    }
     if (msg.textContent.startsWith('Страница не')) { const im = imgs.get(cur); if (im) { im.src = urls[cur] + (urls[cur].includes('?') ? '&' : '?') + 'r=' + Date.now(); msg.textContent = ''; } return; }
     // Левые 30 % — назад, правые 30 % — вперёд, середина — показать или скрыть панели.
     const x = e.clientX / innerWidth;
     if (x < .3) prev(); else if (x > .7) next(); else el.classList.toggle('idle');
   });
-  el.addEventListener('wheel', e => { if (Math.abs(e.deltaY) < 30) return; e.preventDefault(); (e.deltaY > 0 ? next : prev)(); }, { passive: false });
+  el.addEventListener('wheel', e => { if (strip || Math.abs(e.deltaY) < 30) return; e.preventDefault(); (e.deltaY > 0 ? next : prev)(); }, { passive: false });
+  box.addEventListener('scroll', onScroll, { passive: true });
   slider.addEventListener('input', () => show(+slider.value - 1));
-  showChrome();
+  paintMode(); showChrome();
   const list = chapters(), target = d.chapters[index];
   loadChapter(Math.max(0, list.indexOf(target)), startPage);
 }

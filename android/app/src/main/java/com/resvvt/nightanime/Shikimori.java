@@ -25,17 +25,24 @@ final class Shikimori {
  static synchronized void load(Context c){
   if(loaded)return;loaded=true;
   try{JSONObject o=new JSONObject(prefs(c).getString("scores","{}"));long now=System.currentTimeMillis();
-   for(Iterator<String> i=o.keys();i.hasNext();){String k=i.next();JSONArray v=o.optJSONArray(k);if(v==null||v.length()<2)continue;long t=v.optLong(1);if(now-t<TTL){int id=Integer.parseInt(k);scores.put(id,v.optDouble(0));stamps.put(id,t);}}
+   for(Iterator<String> i=o.keys();i.hasNext();){String k=i.next();JSONArray v=o.optJSONArray(k);if(v==null||v.length()<2)continue;long t=v.optLong(1);if(now-t<TTL){int id=Integer.parseInt(k);scores.put(id,v.optDouble(0));stamps.put(id,t);if(v.length()>=5)aired.put(id,new int[]{v.optInt(2),v.optInt(3),v.optInt(4)});}}
   }catch(Exception ignored){}
   try{JSONObject o=new JSONObject(prefs(c).getString("uhd","{}"));long now=System.currentTimeMillis();
    for(Iterator<String> i=o.keys();i.hasNext();){String k=i.next();JSONArray v=o.optJSONArray(k);if(v!=null&&v.length()==2&&now-v.optLong(1)<UHD_TTL){uhd.put(Integer.parseInt(k),v.optInt(0)>0);uhdStamps.put(Integer.parseInt(k),v.optLong(1));}}
   }catch(Exception ignored){}
  }
- static synchronized boolean known(int id){return scores.containsKey(id);}
+ // Сколько серий вышло у онгоинга: {вышло, всего, выходит ли сейчас}. Как на Шикимори: «3 / 12», а если всего неизвестно — «1180 / ?».
+ static final Map<Integer,int[]> aired=new HashMap<>();
+ static synchronized String airedText(int id){int[] a=aired.get(id);return a==null||a[2]==0||a[0]<=0?"":a[0]+" / "+(a[1]>0?""+a[1]:"?");}
+ // Запись старого вида (без серий) и онгоинг старше 6 часов переспрашиваем: серии выходят чаще, чем меняется оценка.
+ static synchronized boolean known(int id){
+  int[] a=aired.get(id);if(!scores.containsKey(id)||a==null)return false;Long t=stamps.get(id);
+  return a[2]==0||t!=null&&System.currentTimeMillis()-t<6*3600_000L;
+ }
  static synchronized double score(int id){Double s=scores.get(id);return s==null?0:s;}
  static void want(Context c,int id){
   if(id<=0)return;Context app=c.getApplicationContext();
-  synchronized(Shikimori.class){load(app);if(scores.containsKey(id)||asked.contains(id))return;asked.add(id);queue.add(id);if(running)return;running=true;}
+  synchronized(Shikimori.class){load(app);if(known(id)||asked.contains(id))return;asked.add(id);queue.add(id);if(running)return;running=true;}
   new Thread(()->drain(app),"shikimori").start();
  }
  static void drain(Context c){
@@ -54,17 +61,17 @@ final class Shikimori {
   StringBuilder b=new StringBuilder();for(int id:ids){if(b.length()>0)b.append(',');b.append(id);}
   try{
    JSONArray a=new JSONArray(get(SITE+"/api/animes?limit=50&ids="+b));
-   Map<Integer,Double> got=new HashMap<>();
-   for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o==null)continue;got.put(o.optInt("id"),num(o.optString("score","0")));}
+   Map<Integer,Double> got=new HashMap<>();Map<Integer,int[]> eps=new HashMap<>();
+   for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o==null)continue;got.put(o.optInt("id"),num(o.optString("score","0")));eps.put(o.optInt("id"),new int[]{o.optInt("episodes_aired"),o.optInt("episodes"),"ongoing".equals(o.optString("status"))?1:0});}
    long now=System.currentTimeMillis();
    // Нет у Шикимори — запоминаем 0, чтобы не спрашивать снова.
-   synchronized(Shikimori.class){for(int id:ids){Double s=got.get(id);scores.put(id,s==null?0:s);stamps.put(id,now);}}
+   synchronized(Shikimori.class){for(int id:ids){Double s=got.get(id);scores.put(id,s==null?0:s);stamps.put(id,now);int[] e=eps.get(id);aired.put(id,e==null?new int[3]:e);}asked.removeAll(ids);}
   }catch(Exception e){synchronized(Shikimori.class){asked.removeAll(ids);}}
  }
  static double num(String s){try{return Double.parseDouble(s);}catch(Exception e){return 0;}}
  static void save(Context c){
   JSONObject o=new JSONObject();
-  synchronized(Shikimori.class){for(Map.Entry<Integer,Double> e:scores.entrySet()){try{o.put(""+e.getKey(),new JSONArray().put(e.getValue()).put(stamps.containsKey(e.getKey())?stamps.get(e.getKey()):0L));}catch(Exception ignored){}}}
+  synchronized(Shikimori.class){for(Map.Entry<Integer,Double> e:scores.entrySet()){try{JSONArray v=new JSONArray().put(e.getValue()).put(stamps.containsKey(e.getKey())?stamps.get(e.getKey()):0L);int[] n=aired.get(e.getKey());if(n!=null)v.put(n[0]).put(n[1]).put(n[2]);o.put(""+e.getKey(),v);}catch(Exception ignored){}}}
   prefs(c).edit().putString("scores",o.toString()).apply();
  }
  // Шикимори пускает ~5 запросов в секунду: на 429 ждём и пробуем ещё раз.
@@ -127,7 +134,7 @@ final class Shikimori {
    JSONObject o=new JSONObject(get(SITE+"/api/animes/"+id));
    String t=o.optString("description","");if("null".equals(t))t="";
    t=t.replaceAll("\\[[^\\]]*\\]","").replace("\r","").trim();
-   double s=num(o.optString("score","0"));if(s>0)synchronized(Shikimori.class){scores.put(id,s);stamps.put(id,System.currentTimeMillis());}
+   double s=num(o.optString("score","0"));if(s>0)synchronized(Shikimori.class){scores.put(id,s);stamps.put(id,System.currentTimeMillis());aired.put(id,new int[]{o.optInt("episodes_aired"),o.optInt("episodes"),"ongoing".equals(o.optString("status"))?1:0});}
    p.edit().putString("text-"+id,new JSONArray().put(t).put(System.currentTimeMillis()).toString()).apply();
    return t;
   }catch(Exception e){return "";}
