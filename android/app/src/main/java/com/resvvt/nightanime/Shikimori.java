@@ -33,6 +33,8 @@ final class Shikimori {
  }
  // Сколько серий вышло у онгоинга: {вышло, всего, выходит ли сейчас}. Как на Шикимори: «3 / 12», а если всего неизвестно — «1180 / ?».
  static final Map<Integer,int[]> aired=new HashMap<>();
+ // Может ли сериал ещё выходить (пока ответа Шикимори нет — считаем, что может): так чаще обновляются филлеры.
+ static synchronized boolean maybeOngoing(int id){int[] a=aired.get(id);return a==null||a[2]==1;}
  static synchronized String airedText(int id){int[] a=aired.get(id);return a==null||a[2]==0||a[0]<=0?"":a[0]+" / "+(a[1]>0?""+a[1]:"?");}
  // Запись старого вида (без серий) и онгоинг старше 6 часов переспрашиваем: серии выходят чаще, чем меняется оценка.
  static synchronized boolean known(int id){
