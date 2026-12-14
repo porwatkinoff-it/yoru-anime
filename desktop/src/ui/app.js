@@ -6,6 +6,7 @@ import * as Sv from './servers.js';
 import * as Mg from './manga.js';
 import * as Acc from './account.js';
 import * as Sh from './shiki.js';
+import * as F from './fillers.js';
 import { markHTML, markAttrs } from './marks.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -484,6 +485,8 @@ function Detail(r, alive) {
   const page = document.createElement('div'); page.className = 'page'; main.append(page);
   const back = `<div class="top-bar"><button class="back" data-back aria-label="Назад">${icon.back}</button></div>`;
   let data = r.data, seasonList = r.seasons, shikiText = r.shikiText || '';
+  // Филлеры и рекапы с MyAnimeList: сначала из кэша, потом (если устарели) — со страницы списка серий.
+  let marks = it.malId > 0 ? F.get(it.malId) : null;
   Sh.wantNow(it);
   const draw = () => {
     const full = data ? data.item : it;
@@ -498,7 +501,7 @@ function Detail(r, alive) {
     const epHTML = e => {
       const f = D.fraction(e.id);
       const date = e.uploaded ? e.uploaded.toLocaleDateString('ru', { day: 'numeric', month: 'short', year: e.uploaded.getFullYear() !== year ? 'numeric' : undefined }) : '';
-      return `<button class="ep ${D.isDone(e.id) ? 'done' : ''} ${e.id === current ? 'current' : ''}" data-ep="${e.id}"><span class="n">${D.isDone(e.id) ? '✓' : e.number > 0 && reg.has(e.id) ? e.number : '•'}</span><span style="min-width:0"><div class="et">${esc(e.title)}</div><div class="ed">${e.id === current && !D.isDone(e.id) ? 'Смотрите сейчас' : esc(date)}</div></span>${O.mark(e.id)}${f > 0 && f < 1 ? `<span class="bar" style="width:${f * 100}%"></span>` : ''}</button>`;
+      return `<button class="ep ${D.isDone(e.id) ? 'done' : ''} ${e.id === current ? 'current' : ''}" data-ep="${e.id}"><span class="n">${D.isDone(e.id) ? '✓' : e.number > 0 && reg.has(e.id) ? e.number : '•'}</span><span style="min-width:0"><div class="et">${esc(e.title)}</div><div class="ed">${reg.has(e.id) ? F.tag(marks, e.number) : ''}${e.id === current && !D.isDone(e.id) ? 'Смотрите сейчас' : esc(date)}</div></span>${O.mark(e.id)}${f > 0 && f < 1 ? `<span class="bar" style="width:${f * 100}%"></span>` : ''}</button>`;
     };
     const firstExtra = eps.findIndex(e => !reg.has(e.id));
     page.innerHTML = back + `<div class="detail-hero"><div class="shade"></div>
@@ -583,6 +586,14 @@ function Detail(r, alive) {
       // Описание с Шикимори аккуратнее, чем у Anime 365 (id MyAnimeList есть только в полной карточке).
       if (!shikiText && data.item.malId) Sh.text(data.item).then(t => { if (!t) return; shikiText = r.shikiText = t; if (alive()) { const y = main.scrollTop; draw(); main.scrollTop = y; } });
       if (data.item.malId) Sh.wantNow(data.item);
+      if (data.item.malId) {
+        const mal = data.item.malId;
+        if (!marks) marks = F.get(mal);
+        F.load(mal, Sh.ongoing(data.item)).then(m => {
+          if (!m || !alive() || JSON.stringify([...m.filler, 0, ...m.recap]) === JSON.stringify(marks ? [...marks.filler, 0, ...marks.recap] : null)) return;
+          marks = m; const y = main.scrollTop; draw(); main.scrollTop = y;
+        });
+      }
       if (!alive()) return;
       draw();
       if (r.resume) { r.resume = false; const ep = D.resumeEpisode(it, data.episodes); if (ep) play(ep, true); }

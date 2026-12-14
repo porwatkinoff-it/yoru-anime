@@ -27,6 +27,9 @@ const current = mal => { const v = scores[mal]; return !!v && v.length >= 5 && (
 // Сколько серий вышло у онгоинга, как на Шикимори: «3 / 12», а если всего неизвестно — «1180 / ?».
 export const aired = it => { const v = it.malId > 0 && scores[it.malId]; return v && v[4] && v[2] > 0 ? { out: v[2], total: v[3] } : null; };
 const airedText = it => { const a = aired(it); return a ? `${a.out} / ${a.total || '?'}` : ''; };
+// Может ли сериал ещё выходить (по ответу Шикимори; пока ответа нет — считаем, что может):
+// от этого зависит, как часто обновлять филлеры.
+export const ongoing = it => { const v = it.malId > 0 && scores[it.malId]; return !v || v.length < 5 || !!v[4]; };
 export const airedBadge = it => { const t = airedText(it); return `<span class="badge-aired" data-aired="${it.id}" title="Вышло серий / всего" ${t ? '' : 'hidden'}>${t}</span>`; };
 const asked = new Set(), queue = new Set();
 let running = false, saveTimer = 0;

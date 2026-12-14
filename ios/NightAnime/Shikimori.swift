@@ -604,3 +604,77 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         SecItemAdd(add as CFDictionary, nil)
     }
 }
+
+// Филлеры и рекапы в списке серий. Ни Anime 365, ни Шикимори их не знают, а на MyAnimeList пометки есть
+// в списке серий (myanimelist.net/anime/<id>/_/episode, по 100 серий на страницу). Jikan, который отдаёт
+// то же самое в JSON, из России не открывается, поэтому читаем саму страницу. Ответ хранится:
+// у онгоинга (или пока статус неизвестен) сутки, у вышедшего — две недели.
+@MainActor final class Fillers: ObservableObject {
+    static let shared = Fillers()
+    struct Marks { var filler = Set<Int>(), recap = Set<Int>() }
+    @Published private(set) var marks: [Int: Marks] = [:]
+    private var stamps: [Int: (time: Double, ongoing: Bool)] = [:]
+    private var loading = Set<Int>()
+    private static let key = "fillers"
+
+    init() {
+        guard let d = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: [String: Any]] else { return }
+        for (k, v) in d {
+            guard let id = Int(k), let t = v["t"] as? Double else { continue }
+            marks[id] = Marks(filler: Set(v["f"] as? [Int] ?? []), recap: Set(v["r"] as? [Int] ?? []))
+            stamps[id] = (t, v["o"] as? Bool ?? true)
+        }
+    }
+
+    // «Филлер», «Рекап» или nil для обычной серии с номером n.
+    func tag(_ mal: Int, _ n: Double) -> String? {
+        guard mal > 0, n > 0, n == n.rounded(), let m = marks[mal] else { return nil }
+        return m.filler.contains(Int(n)) ? "Филлер" : m.recap.contains(Int(n)) ? "Рекап" : nil
+    }
+
+    func load(_ item: AnimeItem) async {
+        let mal = item.malId
+        guard mal > 0, !loading.contains(mal) else { return }
+        #if DEBUG
+        if QA.has("--fixtures") { return }
+        #endif
+        let ongoing = Shikimori.shared.airedInfo[mal]?.ongoing ?? true
+        if let s = stamps[mal], Date().timeIntervalSince1970 - s.time < (s.ongoing ? 86400 : 14 * 86400) { return }
+        loading.insert(mal); defer { loading.remove(mal) }
+        var m = Marks(), offset = 0
+        while offset < 3000 {
+            guard let url = URL(string: "https://myanimelist.net/anime/\(mal)/_/episode" + (offset > 0 ? "?offset=\(offset)" : "")) else { return }
+            var r = URLRequest(url: url, timeoutInterval: 20)
+            r.setValue("Yoru/2.3", forHTTPHeaderField: "User-Agent")   // без «Android»/«iPhone»: иначе MAL отдаёт мобильную страницу без пометок
+            guard let (data, resp) = try? await URLSession.shared.data(for: r) else { return }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 404 && offset > 0 { break }
+            guard code == 200, let html = String(data: data, encoding: .utf8) else { return }
+            let page = await Task.detached { Self.parse(html) }.value
+            m.filler.formUnion(page.filler); m.recap.formUnion(page.recap)
+            if page.rows < 100 { break }
+            offset += 100
+            try? await Task.sleep(for: .milliseconds(600))
+        }
+        marks[mal] = m; stamps[mal] = (Date().timeIntervalSince1970, ongoing)
+        save()
+    }
+
+    nonisolated static func parse(_ html: String) -> (filler: [Int], recap: [Int], rows: Int) {
+        let rows = html.components(separatedBy: "class=\"episode-list-data").dropFirst()
+        var filler: [Int] = [], recap: [Int] = []
+        for row in rows {
+            guard let a = row.range(of: "data-raw=\""), let b = row[a.upperBound...].firstIndex(of: "\""), let n = Int(row[a.upperBound..<b]), n > 0 else { continue }
+            let head = row.range(of: "episode-aired").map { row[..<$0.lowerBound] } ?? row[...]
+            if head.contains("icon-episode-type-bg\">Filler<") { filler.append(n) }
+            else if head.contains("icon-episode-type-bg\">Recap<") { recap.append(n) }
+        }
+        return (filler, recap, rows.count)
+    }
+
+    private func save() {
+        var d: [String: [String: Any]] = [:]
+        for (id, m) in marks { if let s = stamps[id] { d["\(id)"] = ["t": s.time, "o": s.ongoing, "f": Array(m.filler), "r": Array(m.recap)] } }
+        UserDefaults.standard.set(d, forKey: Self.key)
+    }
+}

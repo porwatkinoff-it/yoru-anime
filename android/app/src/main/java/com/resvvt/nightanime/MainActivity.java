@@ -663,7 +663,7 @@ public class MainActivity extends Activity {
  }
  void detailScreen(JSONObject item){
   boolean resume=autoResume;autoResume=false;int gen0=generation;
-  State.withMal(this,item);LinearLayout body=page();current=item;episodes=null;
+  State.withMal(this,item);LinearLayout body=page();current=item;episodes=null;detailMal=item.optInt("myAnimeListId");
   int top=tv?dp(250):dp(300);
   FrameLayout head=new FrameLayout(this);body.addView(head,new LinearLayout.LayoutParams(-1,top));
   head.addView(backdrop(item,top),new FrameLayout.LayoutParams(-1,top));head.addView(shade(),new FrameLayout.LayoutParams(-1,top));
@@ -739,7 +739,9 @@ public class MainActivity extends Activity {
     epTitle.setText(regular.isEmpty()?"Серии":"Серии · "+regular.size());
     if(es.isEmpty())status.setText("На сайте пока нет серий этого аниме");
     renderDetailActions(item,play,playProgress,allButton,status);
+    if(d.optInt("myAnimeListId")>0)detailMal=d.optInt("myAnimeListId");
     renderEpisodes(item,list,status);
+    if(detailMal>0){int mal=detailMal;Fillers.Marks before=Fillers.get(this,mal);io.execute(()->{Fillers.Marks m=Fillers.load(this,mal,Shikimori.maybeOngoing(mal));if(m!=null&&!m.same(before))runOnUiThread(()->{if(gen==generation&&detailMal==mal)paintFillers(m);});});}
     if(g!=null&&g.length()>0){StringBuilder ids=new StringBuilder();for(int i=0;i<Math.min(2,g.length());i++){if(ids.length()>0)ids.append(',');ids.append(g.optJSONObject(i).optInt("id"));}remoteShelf(similar,"Похожие",Api.params("genres",ids.toString()),item.optInt("id"));}
     if(tv)play.post(play::requestFocus);
     if(autoPlay!=0){int target=autoPlay;autoPlay=0;for(JSONObject e:es)if(e.optInt("id")==target){startEpisode(item,e,true,status);break;}}
@@ -789,8 +791,14 @@ public class MainActivity extends Activity {
  }
  LinearLayout trRow;
  final Map<Integer,TextView> downloadButtons=new HashMap<>();
+ // Филлеры и рекапы с MyAnimeList: метки в строках серий обновляются на месте, без перерисовки списка (на ТВ не сбивается фокус).
+ final Map<Integer,Object[]> fillerTags=new HashMap<>();
+ int detailMal;
+ void paintFillerTag(TextView t,String s){t.setText(s);t.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);boolean f="Филлер".equals(s);t.setTextColor(f?0xffffc46b:0xffaab9ff);t.setBackground(bg(f?0x29ffb84d:0x2996aaff,6));}
+ void paintFillers(Fillers.Marks m){for(Object[] o:fillerTags.values())paintFillerTag((TextView)o[0],Fillers.tag(m,(Double)o[1]));}
  void renderEpisodes(JSONObject item,LinearLayout list,TextView status){
-  list.removeAllViews();downloadButtons.clear();
+  list.removeAllViews();downloadButtons.clear();fillerTags.clear();
+  Fillers.Marks marks=Fillers.get(this,detailMal);
   JSONObject resume=resumeEpisode(item);int last=State.episodes(this).getInt("last-"+item.optInt("id"),0);
   java.text.SimpleDateFormat parse=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US),show=new java.text.SimpleDateFormat("d MMM yyyy",Locale.forLanguageTag("ru"));
   View focus=null;
@@ -806,7 +814,12 @@ public class MainActivity extends Activity {
    col.addView(bold(e.optString("episodeFull"),15,done&&!cur?MUTED:TEXT));
    String date="";try{date=show.format(parse.parse(e.optString("firstUploadedDateTime")));}catch(Exception ignored){}
    ArrayList<String> parts=new ArrayList<>();if(cur)parts.add("Продолжить");else if(done)parts.add("Просмотрено");if(!date.isEmpty())parts.add(date);if(!tv&&Downloads.done(this,id))parts.add("на устройстве");
-   col.addView(text(String.join(" · ",parts),12,cur?PROGRESS:MUTED));
+   LinearLayout metaRow=row();metaRow.setGravity(Gravity.CENTER_VERTICAL);
+   TextView tag=bold("",11,0xffffc46b);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);metaRow.addView(tag,tlp);
+   if(regular.contains(id))fillerTags.put(id,new Object[]{tag,e.optDouble("episodeInt")});
+   paintFillerTag(tag,Fillers.tag(regular.contains(id)?marks:null,e.optDouble("episodeInt")));
+   metaRow.addView(text(String.join(" · ",parts),12,cur?PROGRESS:MUTED));
+   col.addView(metaRow);
    if(f>0&&f<1){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(180),dp(3));lp.topMargin=dp(5);col.addView(progressLine(f),lp);}
    main.addView(col,new LinearLayout.LayoutParams(0,-2,1));
    main.setOnClickListener(v->startEpisode(item,e,false,status));
