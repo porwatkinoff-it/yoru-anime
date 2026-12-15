@@ -75,8 +75,9 @@ struct RootView: View {
             if QA.value("--search") != nil { store.tab = 5 }
             // Проверка загрузок и Live Activity: две тестовые серии по ссылке из --qa-download-url.
             if QA.has("--qa-enqueue"), QA.value("--qa-download-url") != nil, DownloadCenter.shared.items.isEmpty {
-                let series = AnimeItem(["id": 1, "titles": ["ru": "Тестовое аниме"]])
-                Task { for n in 1...2 { try? await DownloadCenter.shared.enqueue(Translation(["id": 1, "type": "voiceRu", "authorsSummary": "Тест"]), Episode(["id": 900000 + n, "episodeFull": "\(n) серия", "episodeInt": n]), series, store: store) } }
+                // Чёрный клевер (MAL 34572): у 3-й серии метка «Филлер», у 29-й — «Рекап», у обеих оценка.
+                let series = AnimeItem(["id": 1, "myAnimeListId": 34572, "titles": ["ru": "Тестовое аниме"]])
+                Task { for n in [3, 29] { try? await DownloadCenter.shared.enqueue(Translation(["id": 1, "type": "voiceRu", "authorsSummary": "Тест"]), Episode(["id": 900000 + n, "episodeFull": "\(n) серия", "episodeInt": n, "episodeType": "tv"]), series, store: store) } }
             }
             if let m = QA.value("--manga-open") {
                 let parts = m.split(separator: ":", maxSplits: 1).map(String.init)
@@ -117,7 +118,7 @@ enum Metrics {
         return (count, floor((w - 12 * CGFloat(count - 1)) / CGFloat(count)))
     }
 }
-// Две оценки, как Кинопоиск и IMDb: Anime 365 (365) и Шикимори (Shiki).
+// Оценка Шикимори (Shiki). Оценку Anime 365 не показываем: это та же оценка MyAnimeList, только старее.
 struct ScoreChip: View {
     @ObservedObject var shiki = Shikimori.shared
     let item: AnimeItem
@@ -125,7 +126,6 @@ struct ScoreChip: View {
         let s = shiki.score(item) ?? 0
         HStack(spacing: 7) {
             Color.clear.frame(width: 0, height: 0)
-            if item.score > 0 { Self.score(item.score, "365") }
             if s > 0 { Self.score(s, "Shiki") }
         }.onAppear { shiki.want(item) }
     }
@@ -138,23 +138,23 @@ struct ScoreChip: View {
         }.accessibilityElement(children: .combine)
     }
 }
-// Подпись карточки: две оценки; год — только если для него осталось место (одна оценка или ни одной).
+// Подпись карточки: оценка и год.
 struct CardMeta: View {
     @ObservedObject var shiki = Shikimori.shared
     let item: AnimeItem
     var body: some View {
-        let both = item.score > 0 && (shiki.score(item) ?? 0) > 0
         ScoreChip(item: item).layoutPriority(1)
-        if !both { Text(item.year > 0 ? "\(item.year)" : item.kind).foregroundStyle(Night.muted) }
+        Text(item.year > 0 ? "\(item.year)" : item.kind).foregroundStyle(Night.muted)
     }
 }
 // Крупная оценка на странице аниме и манги.
 struct ScoreBox: View {
     let label: String
     let value: Double
+    var digits = 2
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(ScoreChip.text(value, 2)).font(.system(size: 17, weight: .heavy)).monospacedDigit().foregroundStyle(ScoreChip.color(value))
+            Text(ScoreChip.text(value, digits)).font(.system(size: 17, weight: .heavy)).monospacedDigit().foregroundStyle(ScoreChip.color(value))
             Text(label).font(.system(size: 10, weight: .semibold)).foregroundStyle(Night.muted)
         }.padding(.horizontal, 9).padding(.vertical, 5).background(Night.raised, in: RoundedRectangle(cornerRadius: 9)).overlay(RoundedRectangle(cornerRadius: 9).stroke(Night.stroke))
         .accessibilityElement(children: .combine)
@@ -824,6 +824,8 @@ struct DownloadsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Загрузки").toolbarTitleDisplayMode(.inline)
+        // Пометки серий, которых ещё нет или которые устарели (без сети остаются прежние).
+        .task { for (item, _) in groups { await Fillers.shared.load(item) } }
         .fullScreenCover(item: $playback, onDismiss: runUpNext) { value in NativePlayerView(playback: value) { done, next in finished(value, done: done, next: next) }.ignoresSafeArea() }
         .onAppear {
             #if DEBUG
@@ -852,7 +854,14 @@ struct DownloadsView: View {
 struct DownloadRow: View {
     @EnvironmentObject var store: AnimeStore
     @EnvironmentObject var downloads: DownloadCenter
+    @ObservedObject var fillers = Fillers.shared
     let d: DownloadItem
+    // Трейлеры и спецвыпуски — без пометок: у них свой номер. У загрузок до 2.3.11 вида нет, их считаем сериями.
+    var marks: (tag: String?, rating: Double?) {
+        guard d.episodeKind != "preview", d.episodeKind != "special" else { return (nil, nil) }
+        let mal = d.item.malId
+        return (fillers.tag(mal, d.episodeNumber), fillers.rating(mal, d.episodeNumber))
+    }
     // Досмотренная серия выглядит как в списке серий: галочка и приглушённый текст вместо пропавшей полосы.
     var seen: Bool { d.state == .done && store.isDone(d.id) }
     var body: some View {
@@ -867,6 +876,8 @@ struct DownloadRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(d.episodeTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(seen ? Night.muted : Night.text)
+                let m = marks
+                if m.tag != nil || m.rating != nil { HStack(spacing: 6) { EpisodeMarks(tag: m.tag, rating: m.rating) } }
                 Text(status).font(.system(size: 12)).foregroundStyle(d.state == .failed ? Night.danger : Night.muted).lineLimit(1)
                 if d.state == .done, store.fraction(d.id) > 0, store.fraction(d.id) < 1 { ProgressLine(value: store.fraction(d.id)).frame(maxWidth: 160) }
             }
@@ -923,6 +934,7 @@ struct DetailView: View {
     @State var pending: Int?
     @ObservedObject var shiki = Shikimori.shared
     @ObservedObject var fillers = Fillers.shared
+    @ObservedObject var imdb = Imdb.shared
     struct Chooser: Identifiable { let episode: Episode; var download = false; var all = false; var id: String { "\(episode.id)-\(download)-\(all)" } }
     var shown: AnimeItem { full ?? item }
     // Описание с Шикимори (короче и без спойлеров на пол-экрана), пока его нет — с Anime 365.
@@ -964,7 +976,7 @@ struct DetailView: View {
         .task { if episodes.isEmpty { await load() } }
         .task { seasons = await store.seasons(item) }
         .task(id: shown.malId) { shiki.want(shown); await shiki.loadText(shown) }
-        .task(id: shown.malId) { do { try await Task.sleep(for: .milliseconds(700)) } catch { return }; await fillers.load(shown) }
+        .task(id: shown.malId) { do { try await Task.sleep(for: .milliseconds(700)) } catch { return }; await imdb.load(shown.malId); await fillers.load(shown) }
         .sheet(item: $chooser) { c in
             TranslationSheet(episode: c.episode, translations: $translations, remembered: store.rememberedTranslation(item), needsLogin: store.token.isEmpty, status: $status, download: c.download, all: c.all, quality: downloads.quality) { t in
                 Task { if c.download { await download(t, c.episode, all: c.all) } else { await play(t, c.episode) } }
@@ -992,8 +1004,8 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(shown.title).font(.system(size: Metrics.regular ? 30 : 22, weight: .heavy)).foregroundStyle(Night.text).lineLimit(4).minimumScaleFactor(0.8)
                     HStack(spacing: 8) {
-                        if shown.score > 0 { ScoreBox(label: "Anime 365", value: shown.score) }
                         if let s = shiki.score(shown), s > 0 { ScoreBox(label: "Shikimori", value: s) }
+                        if let v = imdb.value(shown.malId) { ScoreBox(label: "IMDb", value: v, digits: 1) }
                         if uhd { UHDBadge() }
                     }
                     Text([shown.kind, shown.year > 0 ? "\(shown.year)" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.muted)
@@ -1076,7 +1088,7 @@ struct DetailView: View {
             // Трейлеры и спецвыпуски — отдельным блоком после серий.
             LazyVStack(alignment: .leading, spacing: 6) { ForEach(episodes) { ep in
                 if !regular.isEmpty, !regular.contains(ep.id), ep.id == episodes.first(where: { !regular.contains($0.id) })?.id { Text("Трейлеры и спецвыпуски").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.text).padding(.top, 10) }
-                EpisodeRow(ep: ep, current: ep.id == resume?.id && store.lastEpisode(item) != 0, loading: pending == ep.id, tag: regular.contains(ep.id) ? fillers.tag(shown.malId, ep.number) : nil, open: { start(ep) }, download: { downloadTapped(ep) }, pick: { choose(ep, pick: true) }) } }
+                EpisodeRow(ep: ep, current: ep.id == resume?.id && store.lastEpisode(item) != 0, loading: pending == ep.id, tag: regular.contains(ep.id) ? fillers.tag(shown.malId, ep.number) : nil, rating: regular.contains(ep.id) ? fillers.rating(shown.malId, ep.number) : nil, open: { start(ep) }, download: { downloadTapped(ep) }, pick: { choose(ep, pick: true) }) } }
         }.padding(.horizontal, 18)
     }
     func next(after id: Int) -> Episode? { guard let i = episodes.firstIndex(where: { $0.id == id }), i + 1 < episodes.count else { return nil }; return episodes[i + 1] }
@@ -1180,6 +1192,15 @@ struct DetailView: View {
         } catch { status = error.localizedDescription }
     }
 }
+// Метка «Филлер»/«Рекап» и оценка серии с MyAnimeList — в списке серий и в загрузках.
+struct EpisodeMarks: View {
+    let tag: String?
+    let rating: Double?
+    var body: some View {
+        if let tag { Text(tag).font(.system(size: 11, weight: .bold)).foregroundStyle(tag == "Филлер" ? Color(red: 1, green: 0.77, blue: 0.42) : Color(red: 0.67, green: 0.73, blue: 1)).padding(.horizontal, 6).padding(.vertical, 1).background((tag == "Филлер" ? Color(red: 1, green: 0.72, blue: 0.3) : Color(red: 0.59, green: 0.67, blue: 1)).opacity(0.16), in: RoundedRectangle(cornerRadius: 6)) }
+        if let rating { Text("★ " + ScoreChip.text(rating)).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(ScoreChip.color(rating)).accessibilityLabel("Оценка серии " + ScoreChip.text(rating)) }
+    }
+}
 struct EpisodeRow: View {
     @EnvironmentObject var store: AnimeStore
     @EnvironmentObject var downloads: DownloadCenter
@@ -1188,6 +1209,8 @@ struct EpisodeRow: View {
     var loading = false
     // «Филлер» или «Рекап» с MyAnimeList.
     var tag: String? = nil
+    // Оценка серии на MyAnimeList (по десятибалльной).
+    var rating: Double? = nil
     let open: () -> Void
     let download: () -> Void
     var pick: (() -> Void)? = nil
@@ -1205,7 +1228,7 @@ struct EpisodeRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(ep.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(done && !current ? Night.muted : Night.text).lineLimit(1)
                         HStack(spacing: 6) {
-                            if let tag { Text(tag).font(.system(size: 11, weight: .bold)).foregroundStyle(tag == "Филлер" ? Color(red: 1, green: 0.77, blue: 0.42) : Color(red: 0.67, green: 0.73, blue: 1)).padding(.horizontal, 6).padding(.vertical, 1).background((tag == "Филлер" ? Color(red: 1, green: 0.72, blue: 0.3) : Color(red: 0.59, green: 0.67, blue: 1)).opacity(0.16), in: RoundedRectangle(cornerRadius: 6)) }
+                            EpisodeMarks(tag: tag, rating: rating)
                             Text(caption(done: done, d: d)).font(.system(size: 12)).foregroundStyle(current ? Night.progress : Night.muted).lineLimit(1)
                         }
                         if f > 0 && f < 1 { ProgressLine(value: f).frame(maxWidth: 180) }

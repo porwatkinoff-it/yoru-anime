@@ -253,7 +253,7 @@ pub async fn dl_enqueue(app: AppHandle, meta: Value) -> Result<Value, String> {
     let m = |k: &str| meta.get(k).cloned().unwrap_or(Value::Null);
     let quality = if num(&meta["quality"]) > 0.0 { m("quality") } else { json!(720) };
     let d = json!({
-        "id": m("id"), "seriesId": m("seriesId"), "series": m("series"), "episodeTitle": m("episodeTitle"), "episodeNumber": m("episodeNumber"),
+        "id": m("id"), "seriesId": m("seriesId"), "series": m("series"), "episodeTitle": m("episodeTitle"), "episodeNumber": m("episodeNumber"), "episodeKind": m("episodeKind"),
         "translationId": m("translationId"), "translationTitle": m("translationTitle"), "translationKind": m("translationKind"), "translationSignature": m("translationSignature"),
         "quality": quality, "server": text(&meta["server"]), "height": 0, "video": format!("{id}.mp4"), "subtitles": "", "bytes": 0, "total": 0,
         "state": "queued", "error": "", "created": now_ms()

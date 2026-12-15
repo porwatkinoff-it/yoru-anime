@@ -4,6 +4,8 @@ import * as D from './data.js';
 import { openPlayer } from './player.js';
 import { esc, toast, plural, chooseTranslation, modal } from './app.js';
 import * as Sv from './servers.js';
+import * as F from './fillers.js';
+import * as Sh from './shiki.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 let enabled = false, items = [];
@@ -81,7 +83,7 @@ export async function episodeClick(it, ep) {
   chooseTranslation(ep, list, D.rememberedTranslation(it), t => download(it, ep, t));
 }
 const enqueue = (it, ep, t) => window.yoru.dl.enqueue({
-  id: ep.id, seriesId: it.id, series: it.raw, episodeTitle: ep.title, episodeNumber: ep.number,
+  id: ep.id, seriesId: it.id, series: it.raw, episodeTitle: ep.title, episodeNumber: ep.number, episodeKind: ep.kind || '',
   translationId: t.id, translationTitle: t.name || t.group, translationKind: t.kind, translationSignature: t.signature, quality: quality(),
   server: Sv.auto() ? Sv.best() || '' : ''
 });
@@ -198,9 +200,14 @@ export function DownloadsView(_r, alive, main) {
     : d.state === 'failed' ? `<span class="bad">${esc(d.error)}</span>`
     : d.state === 'running' ? (d.total ? `${Math.floor(d.bytes / d.total * 100)}% · ${size(d.bytes)} из ${size(d.total)}${speedText(d)}` : 'Подготовка…')
     : 'В очереди';
+  // Филлер, рекап и оценка серии с MyAnimeList (если пометки этого аниме уже загружены). Трейлеры и спецвыпуски — без них:
+  // у них свой номер. У загрузок до 2.3.11 вида серии нет, их считаем обычными сериями.
+  const marksOf = new Map();
+  const extra = d => d.episodeKind === 'preview' || d.episodeKind === 'special' || !(d.episodeNumber > 0) || d.episodeNumber % 1;
+  const kinds = d => { const m = extra(d) ? null : marksOf.get(d.seriesId); return m ? F.tag(m, d.episodeNumber) + F.score(m, d.episodeNumber) : ''; };
   const row = d => `<div class="dl-row ${d.state}"><button class="dl-main" data-act="${d.state === 'done' ? 'play' : d.state === 'failed' ? 'retry' : ''}" data-id="${d.id}">
       <span class="dl-ico">${d.state === 'done' ? ico.play : d.state === 'failed' ? ico.retry : ico.wait}</span>
-      <span style="min-width:0"><b>${esc(d.episodeTitle)}</b><small>${esc(d.translationTitle)} · ${state(d)}</small></span>
+      <span style="min-width:0"><b>${esc(d.episodeTitle)}</b>${kinds(d) ? `<span class="dl-kinds">${kinds(d)}</span>` : ''}<small>${esc(d.translationTitle)} · ${state(d)}</small></span>
       ${d.state === 'running' && d.total ? `<i class="dl-bar" style="width:${d.bytes / d.total * 100}%"></i>` : ''}</button>
     <button class="btn icon danger" data-act="remove" data-id="${d.id}" title="Удалить">${ico.trash}</button></div>`;
   // Набор строк и их состояния; пока он прежний, обновляем только проценты.
@@ -210,6 +217,7 @@ export function DownloadsView(_r, alive, main) {
     shape = shapeOf();
     const groups = new Map();
     for (const d of items) { if (!groups.has(d.seriesId)) groups.set(d.seriesId, []); groups.get(d.seriesId).push(d); }
+    for (const list of groups.values()) { const it = D.item(list[0].series); if (it.malId > 0) marksOf.set(it.id, F.get(it.malId)); }
     page.innerHTML = `<div class="page-head"><h1>Загрузки</h1></div>
       ${items.length ? [...groups.values()].map(list => {
         const it = D.item(list[0].series);
@@ -249,4 +257,11 @@ export function DownloadsView(_r, alive, main) {
     const y = main.scrollTop; draw(); main.scrollTop = y;
   });
   draw(); refreshSpace();
+  // Пометки, которых ещё нет или которые устарели, догружаем (без сети — просто остаются прежние).
+  const seen = new Set();
+  for (const d of items) {
+    if (seen.has(d.seriesId)) continue; seen.add(d.seriesId);
+    const it = D.item(d.series); if (!(it.malId > 0)) continue;
+    F.load(it.malId, Sh.ongoing(it)).then(m => { if (!m || !alive() || F.same(m, marksOf.get(it.id))) return; const y = main.scrollTop; draw(); main.scrollTop = y; });
+  }
 }
