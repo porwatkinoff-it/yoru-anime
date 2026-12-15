@@ -722,6 +722,7 @@ enum MangaImages {
         #if DEBUG
         if QA.has("--manga-offline") { throw MangaError(message: "Страница не загрузилась") }
         #endif
+        trimOnce()
         let file = cache.appendingPathComponent(MangaDownloads.hash(url.absoluteString))
         if let d = try? Data(contentsOf: file) { return d }
         var last: Error = MangaError(message: "Страница не загрузилась")
@@ -735,6 +736,24 @@ enum MangaImages {
             } catch { last = error; try? await Task.sleep(nanoseconds: UInt64(500_000_000 * (attempt + 1))) }
         }
         throw last
+    }
+    // Кэш прочитанных страниц не растёт без конца: раз за запуск оставляем свежие 300 МБ за последние 30 дней.
+    // Скачанные главы лежат отдельно (MangaDownloads) и сюда не попадают.
+    nonisolated(unsafe) private static var trimmed = false
+    private static let trimLock = NSLock()
+    static func trimOnce() {
+        trimLock.lock(); defer { trimLock.unlock() }
+        guard !trimmed else { return }
+        trimmed = true
+        Task.detached(priority: .background) {
+            let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+            guard let files = try? FileManager.default.contentsOfDirectory(at: cache, includingPropertiesForKeys: Array(keys)) else { return }
+            var total = 0
+            for (file, date, size) in files.map({ f in let v = try? f.resourceValues(forKeys: keys); return (f, v?.contentModificationDate ?? .distantPast, v?.fileSize ?? 0) }).sorted(by: { $0.1 > $1.1 }) {
+                total += size
+                if -date.timeIntervalSinceNow > 30 * 86400 || total > 300 << 20 { try? FileManager.default.removeItem(at: file) }
+            }
+        }
     }
     static func save(_ url: URL, to dir: URL, index: Int) async throws -> String {
         let data = try await fetch(url)

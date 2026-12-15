@@ -28,6 +28,17 @@ final class Downloads {
  static synchronized void saveItems(Context c,JSONArray a){prefs(c).edit().putString("items",a.toString()).apply();}
  static JSONObject item(Context c,int episode){JSONArray a=items(c);for(int i=0;i<a.length();i++)if(a.optJSONObject(i).optInt("id")==episode)return a.optJSONObject(i);return null;}
  static boolean done(Context c,int episode){JSONObject d=item(c,episode);return d!=null&&status(c,d).state==DONE;}
+ // Для списков серий: всё одним проходом — настройки читаются один раз, DownloadManager одним запросом
+ // (раньше на каждую строку, а у длинных сериалов это сотни запросов в главном потоке).
+ static Set<Integer> ids(Context c){Set<Integer> out=new HashSet<>();JSONArray a=items(c);for(int i=0;i<a.length();i++)out.add(a.optJSONObject(i).optInt("id"));return out;}
+ static Set<Integer> doneIds(Context c){
+  Set<Integer> out=new HashSet<>();JSONArray a=items(c);if(a.length()==0)return out;
+  long[] dm=new long[a.length()];for(int i=0;i<a.length();i++)dm[i]=a.optJSONObject(i).optLong("dm");
+  Map<Long,Status> m=statuses(c,dm);
+  for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);Status s=m.get(r.optLong("dm"));
+   if(s!=null?s.state==DONE:new File(folder(c),r.optInt("id")+".mp4").length()>0)out.add(r.optInt("id"));}
+  return out;
+ }
 
  // Ставит серию в очередь (вызывать не из UI-потока): прямая ссылка с сайта, качество из настроек, субтитры сразу.
  static void enqueue(Context c,JSONObject series,JSONObject ep,JSONObject tr)throws Exception{
@@ -84,7 +95,9 @@ final class Downloads {
  // После досмотра: «Удалять просмотренные», как умные загрузки у Netflix.
  static void watched(Context c,int episode){if(autoDelete(c)&&done(c,episode))remove(c,episode);}
 
- static Status status(Context c,JSONObject record){Map<Long,Status> m=statuses(c,record.optLong("dm"));Status s=m.get(record.optLong("dm"));if(s==null){s=new Status();File f=new File(folder(c),record.optInt("id")+".mp4");if(f.length()>0){s.state=DONE;s.bytes=s.total=f.length();}else{s.state=FAILED;s.error="Загрузка прервалась";}}return s;}
+ static Status status(Context c,JSONObject record){Map<Long,Status> m=statuses(c,record.optLong("dm"));Status s=m.get(record.optLong("dm"));return s!=null?s:fileStatus(c,record);}
+ // Загрузчик уже забыл запись: смотрим на сам файл.
+ static Status fileStatus(Context c,JSONObject record){Status s=new Status();File f=new File(folder(c),record.optInt("id")+".mp4");if(f.length()>0){s.state=DONE;s.bytes=s.total=f.length();}else{s.state=FAILED;s.error="Загрузка прервалась";}return s;}
  static Map<Long,Status> statuses(Context c,long... ids){
   Map<Long,Status> out=new HashMap<>();DownloadManager.Query q=new DownloadManager.Query();if(ids.length>0)q.setFilterById(ids);
   try(Cursor cur=manager(c).query(q)){

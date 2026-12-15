@@ -28,7 +28,15 @@ fn text(v: &Value) -> String { v.as_str().unwrap_or("").to_string() }
 impl Dl {
     pub fn new(dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&dir);
-        let mut items: Vec<Value> = fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let index = dir.join("index.json");
+        let mut items: Vec<Value> = match fs::read(&index) {
+            Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|_| {
+                // Испорченный список не затираем пустым: откладываем копию, чтобы его можно было восстановить.
+                let _ = fs::rename(&index, dir.join(format!("index.json.bad-{}", now_ms())));
+                Vec::new()
+            }),
+            Err(_) => Vec::new(),
+        };
         // После перезапуска незаконченные снова встают в очередь.
         for d in items.iter_mut().filter(|d| d["state"] == "running") { d["state"] = "queued".into(); }
         Dl { dir, items: Mutex::new(items), active: Mutex::new(None) }
@@ -40,7 +48,9 @@ impl Dl {
         match items.iter_mut().find(|d| key(&d["id"]) == id) { Some(d) => { f(d); true } None => false }
     }
     fn save(&self) {
-        let body = serde_json::to_vec(&*self.items.lock().unwrap()).unwrap_or_default();
+        // Список держим под замком до конца записи: две записи в один .tmp испортили бы файл.
+        let items = self.items.lock().unwrap();
+        let body = serde_json::to_vec(&*items).unwrap_or_default();
         let f = self.dir.join("index.json");
         let tmp = self.dir.join("index.json.tmp");
         if fs::write(&tmp, body).is_ok() { let _ = fs::rename(tmp, f); }
@@ -178,10 +188,15 @@ async fn fetch(app: &AppHandle, id: i64, c: &Notify) -> Result<(), E> {
             publish(app);
         }
     }
-    out.into_inner().map_err(|e| io_err(e.into_error()))?.sync_all().map_err(io_err)?;
+    let f = out.into_inner().map_err(|e| io_err(e.into_error()))?;
+    // fsync многогигабайтного файла может идти секунды — не держим им поток с другими командами.
+    tauri::async_runtime::spawn_blocking(move || f.sync_all()).await.map_err(|_| E::Other)?.map_err(io_err)?;
     if total > 0 && bytes < total { return Err(E::Other); }
-    fs::rename(&part, dl.file(&video)).map_err(io_err)?;
-    dl.update(id, |d| { d["state"] = "done".into(); d["bytes"] = json!(bytes); d["total"] = json!(bytes); d["finished"] = json!(now_ms()); });
+    let done = dl.file(&video);
+    fs::rename(&part, &done).map_err(io_err)?;
+    let kept = dl.update(id, |d| { d["state"] = "done".into(); d["bytes"] = json!(bytes); d["total"] = json!(bytes); d["finished"] = json!(now_ms()); });
+    // Серию удалили, пока файл дописывался: не оставляем на диске невидимый файл.
+    if !kept { let _ = fs::remove_file(&done); return Err(E::Aborted); }
     changed(app);
     if let Some(d) = dl.get(id) { let _ = app.emit("dlDone", d); }
     Ok(())
@@ -299,11 +314,24 @@ pub async fn dl_space(app: AppHandle) -> Value {
 // ---------- Файлы для плеера ----------
 // yoru://dl/<имя> (на Windows — http://yoru.localhost/dl/<имя>) с перемоткой (Range).
 // Ответ целиком в памяти, поэтому отдаём куски не больше 2 МБ: плеер сам просит следующие.
+// Разрешаем чтение только окну самого приложения, а не страницам входа в соседних окнах.
+fn own_origin(req: &http::Request<Vec<u8>>) -> &'static str {
+    match req.headers().get("origin").and_then(|v| v.to_str().ok()) {
+        Some("http://tauri.localhost") => "http://tauri.localhost",
+        Some("https://tauri.localhost") => "https://tauri.localhost",
+        _ => "tauri://localhost",
+    }
+}
+
 pub fn serve(app: &AppHandle, req: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let plain = |status: u16| http::Response::builder().status(status).body(Vec::new()).unwrap();
     let raw = req.uri().path().rsplit('/').next().unwrap_or("");
     let name = percent_encoding::percent_decode_str(raw).decode_utf8_lossy().to_string();
-    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') { return plain(404); }
+    // Отдаём только сами серии и субтитры: <id>.mp4 / <id>.ass|srt|vtt (не index.json и не .part).
+    let ok = name.split_once('.').is_some_and(|(id, ext)| {
+        !id.is_empty() && id.trim_start_matches('-').chars().all(|c| c.is_ascii_digit()) && ["mp4", "ass", "srt", "vtt"].contains(&ext)
+    });
+    if !ok { return plain(404); }
     let f = app.state::<Dl>().dir.join(&name);
     let Ok(mut file) = fs::File::open(&f) else { return plain(404) };
     let size = file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -326,7 +354,7 @@ pub fn serve(app: &AppHandle, req: &http::Request<Vec<u8>>) -> http::Response<Ve
     let kind = if name.ends_with(".mp4") { "video/mp4" } else { "text/plain; charset=utf-8" };
     let mut r = http::Response::builder().status(if partial { 206 } else { 200 })
         .header("Content-Type", kind).header("Content-Length", body.len().to_string()).header("Accept-Ranges", "bytes")
-        .header("Access-Control-Allow-Origin", "*");
+        .header("Access-Control-Allow-Origin", own_origin(req));
     if partial { r = r.header("Content-Range", format!("bytes {start}-{}/{size}", start + body.len() as u64 - 1)); }
     r.body(body).unwrap()
 }

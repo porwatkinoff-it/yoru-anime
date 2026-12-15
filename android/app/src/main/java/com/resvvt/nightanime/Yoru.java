@@ -74,12 +74,17 @@ final class Yoru {
   for(int i=0;i<bases.size();i++){String base=bases.get(i);HttpURLConnection x=null;
    try{x=(HttpURLConnection)new URL(base+path).openConnection();int to=base.equals(main)?20000:6000;x.setConnectTimeout(to);x.setReadTimeout(base.equals(main)?25000:8000);
     x.setRequestMethod("POST");x.setDoOutput(true);x.setRequestProperty("Content-Type","application/json");x.setRequestProperty("User-Agent",Api.AGENT);
-    if(auth)x.setRequestProperty("Authorization","Bearer "+token(c));x.setFixedLengthStreamingMode(payload.length);
+    // В домашней сети (http) токен не отправляем: запрос подписан ключом sha256(токена), ответ сервер подписывает тем же ключом.
+    boolean lanCall=!base.equals(main)&&base.startsWith("http://");String[] sg=null;
+    if(auth&&lanCall){sg=lanSign(token(c),path,payload);x.setRequestProperty("X-Yoru-Device",sg[2]);x.setRequestProperty("X-Yoru-Time",sg[3]);x.setRequestProperty("X-Yoru-Sign",sg[1]);}
+    else if(auth)x.setRequestProperty("Authorization","Bearer "+token(c));
+    x.setFixedLengthStreamingMode(payload.length);
     try(OutputStream o=x.getOutputStream()){o.write(payload);}
     int code=x.getResponseCode();InputStream in=code>=400?x.getErrorStream():x.getInputStream();
-    String text=in==null?"":new String(Sync.readAll(in),"UTF-8");
-    if(def)p.edit().putBoolean("via-lan",!base.equals(main)).apply();
-    JSONObject j;try{j=new JSONObject(text);}catch(JSONException e){j=new JSONObject();}
+    byte[] raw=in==null?new byte[0]:Sync.readAll(in);String text=new String(raw,"UTF-8");
+    if(sg!=null&&!lanProofOk(sg,code,raw,x.getHeaderField("X-Yoru-Proof")))throw new IOException("no proof"); // не наш сервер
+    if(def&&p.getBoolean("via-lan",false)!=!base.equals(main))p.edit().putBoolean("via-lan",!base.equals(main)).apply();
+    JSONObject j;try{j=new JSONObject(text);}catch(JSONException e){if(code==200)throw new Fail("Сервер Yoru ответил непонятно. Проверьте интернет.");j=new JSONObject();}
     if(code==401&&auth){signedOut(c);throw new Fail(j.optString("error","Вход в аккаунт Yoru завершён. Войдите снова."));}
     if(code!=200)throw new Fail(j.optString("error","Сервер Yoru ответил ошибкой ("+code+")"));
     return j;}
@@ -88,6 +93,19 @@ final class Yoru {
    finally{if(x!=null)x.disconnect();}
   }
   throw new Fail("Сервер Yoru недоступен. Проверьте интернет.");
+ }
+ static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format("%02x",x&255));return s.toString();}
+ static String shaHex(String s)throws Exception{return hex(java.security.MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8")));}
+ static String hmacHex(String key,byte[] msg)throws Exception{javax.crypto.Mac m=javax.crypto.Mac.getInstance("HmacSHA256");m.init(new SecretKeySpec(key.getBytes("UTF-8"),"HmacSHA256"));return hex(m.doFinal(msg));}
+ static byte[] concat(byte[] a,byte[] b){byte[] o=new byte[a.length+b.length];System.arraycopy(a,0,o,0,a.length);System.arraycopy(b,0,o,a.length,b.length);return o;}
+ // {ключ, подпись, устройство, время} — как у сервера (server/yoru_sync.py, signed_device).
+ static String[] lanSign(String token,String path,byte[] body)throws Exception{
+  String key=shaHex(token),ts=String.valueOf(System.currentTimeMillis());
+  return new String[]{key,hmacHex(key,concat((ts+"\n"+path+"\n").getBytes("UTF-8"),body)),shaHex(key),ts};
+ }
+ static boolean lanProofOk(String[] sg,int code,byte[] body,String proof)throws Exception{
+  if(proof==null)return false;String want=hmacHex(sg[0],concat((sg[1]+"\n"+code+"\n").getBytes("UTF-8"),body));
+  return java.security.MessageDigest.isEqual(want.getBytes("UTF-8"),proof.getBytes("UTF-8"));
  }
  // Домашний yoru-sync объявляет себя в сети как _yoru-sync._tcp (avahi): берём его IPv4 и порт.
  static String findLAN(Context context){
@@ -224,15 +242,20 @@ final class Yoru {
  static void forgetEverywhere(Context c,String svc){prefs(c).edit().putLong("vault-t-"+svc,State.now()).putBoolean("vault-del-"+svc,true).apply();changed(c);}
  // Вход в сервис перестал работать: возможно, другое устройство уже обновило его в аккаунте.
  static boolean recover(Context c,String svc){if(!logged(c))return false;installed.remove(svc);try{sync(c);}catch(Exception e){return false;}return installed.contains(svc);}
- static void syncLater(Context context){Context c=context.getApplicationContext();if(!logged(c))return;worker.execute(()->{try{sync(c);}catch(Exception e){error=e.getMessage();}Runnable l=listener;if(l!=null)main.post(l);});}
- static synchronized void sync(Context c)throws Exception{
-  if(!logged(c))return;syncing=true;
+ static void syncLater(Context context){Context c=context.getApplicationContext();if(!logged(c))return;worker.execute(()->{boolean redraw;String was=error;try{redraw=sync(c);}catch(Exception e){error=e.getMessage();redraw=!java.util.Objects.equals(was,error);}
+  // Экран перестраиваем, только если синхронизация что-то поменяла: она идёт при каждом возврате в приложение.
+  Runnable l=listener;if(redraw&&l!=null)main.post(l);});}
+ // true — пришли изменения (или пропала прошлая ошибка).
+ static synchronized boolean sync(Context c)throws Exception{
+  if(!logged(c))return false;syncing=true;
   try{
-   JSONObject j=call(c,"/v1/sync",new JSONObject().put("state",export(c)),true);
-   JSONObject st=j.optJSONObject("state");if(st==null)return;
+   JSONObject mine=export(c);String before=mine.toString();
+   JSONObject j=call(c,"/v1/sync",new JSONObject().put("state",mine),true);
+   JSONObject st=j.optJSONObject("state");if(st==null)return false;
    installing=true;
    try{State.merge(c,st);mergeFractions(c,st);Manga.mergeSync(c,st);installVault(c,st);}finally{installing=false;}
-   error=null;prefs(c).edit().putLong("synced",State.now()).apply();
+   boolean hadError=error!=null;error=null;prefs(c).edit().putLong("synced",State.now()).apply();
+   return hadError||!before.equals(export(c).toString());
   }finally{syncing=false;}
  }
  static JSONObject export(Context c)throws Exception{

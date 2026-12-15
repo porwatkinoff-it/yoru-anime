@@ -30,13 +30,26 @@ struct DownloadItem: Codable, Identifiable, Equatable {
 
 // Загрузки в духе Netflix и Кинопоиска: серия качается в фоне, даже если приложение закрыто,
 // играет без интернета, учитывает качество и «только по Wi‑Fi», может удаляться после просмотра.
+// Какие сериалы скачаны — отдельно от DownloadCenter: его items меняются раз в секунду во время загрузки,
+// а карточкам постеров нужен только этот набор (иначе все видимые карточки перерисовываются каждую секунду).
+@MainActor final class DownloadedSeries: ObservableObject {
+    static let shared = DownloadedSeries()
+    @Published private(set) var ids: Set<Int> = []
+    func update(_ items: [DownloadItem]) {
+        let now = Set(items.lazy.filter { $0.state == .done }.map(\.seriesId))
+        if now != ids { ids = now }
+    }
+}
+
 @MainActor final class DownloadCenter: NSObject, ObservableObject {
     static let shared = DownloadCenter()
     static let sessionId = "com.resvvt.nightanime.downloads"
     // «Наилучшее»: самое высокое качество, которое есть у перевода (4K, 1440p, 1080p…).
     static let best = 100_000
     static func label(_ h: Int) -> String { h >= 2160 ? "4K" : h > 0 ? "\(h)p" : "Файл" }
-    @Published private(set) var items: [DownloadItem] = []
+    @Published private(set) var items: [DownloadItem] = [] {
+        didSet { DownloadedSeries.shared.update(items) }
+    }
     @Published var quality = UserDefaults.standard.object(forKey: "dl-quality") as? Int ?? 720 { didSet { UserDefaults.standard.set(quality, forKey: "dl-quality") } }
     @Published var wifiOnly = UserDefaults.standard.object(forKey: "dl-wifi") as? Bool ?? true { didSet { UserDefaults.standard.set(wifiOnly, forKey: "dl-wifi") } }
     @Published var autoDelete = UserDefaults.standard.bool(forKey: "dl-autodelete") { didSet { UserDefaults.standard.set(autoDelete, forKey: "dl-autodelete") } }

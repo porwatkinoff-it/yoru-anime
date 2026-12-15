@@ -221,6 +221,10 @@ final class Manga {
   static Activity activity;static WebView web;static volatile boolean ready,loading;static String script;
   static final Map<String,String> results=new ConcurrentHashMap<>();static final Map<String,CountDownLatch> waits=new ConcurrentHashMap<>();
   static void attach(Activity a){activity=a;}
+  static void detach(Activity a){
+   if(activity!=a)return;activity=null;ready=false;WebView w=web;web=null;
+   if(w!=null){try{ViewGroup g=(ViewGroup)w.getParent();if(g!=null)g.removeView(w);}catch(Exception ignored){}w.destroy();}
+  }
   static void ui(Runnable r){Activity a=activity;if(a!=null)a.runOnUiThread(r);}
   static final class Bridge{@JavascriptInterface public void done(String id,String json){if(json!=null)results.put(id,json);CountDownLatch l=waits.get(id);if(l!=null)l.countDown();}}
   @SuppressLint({"SetJavaScriptEnabled","AddJavascriptInterface"})
