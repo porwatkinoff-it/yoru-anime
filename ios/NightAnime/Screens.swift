@@ -125,14 +125,17 @@ struct CardGrid<Content: View>: View {
     @State private var width: CGFloat = 0
     @ViewBuilder let content: (CGFloat) -> Content
     var body: some View {
-        Group {
+        // Колонки гибкие: сетка всегда занимает ровно предложенную ширину. С колонками фиксированной ширины она
+        // раздвигала экран, если тот на миг становился шире (переход на раскрытом iPhone Duo), и потом не давала
+        // ему сузиться — левая колонка уезжала за край. Ширину карточки считаем по пустой полоске над сеткой.
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0).frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             if width > 0 {
                 let g = Metrics.grid(width: width, size: sizeClass)
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(g.width), spacing: 12, alignment: .top), count: g.count), alignment: .leading, spacing: 18) { content(g.width) }
-            } else { Color.clear.frame(height: 1) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: g.count), alignment: .leading, spacing: 18) { content(g.width) }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 // Оценка Шикимори (Shiki). Оценку Anime 365 не показываем: это та же оценка MyAnimeList, только старее.
@@ -554,7 +557,7 @@ struct ShelfGridView: View {
     @State var busy = false
     @State var exhausted = false
     var body: some View {
-        ScrollView { PosterGrid(items: items) { Task { await more() } }.padding(.vertical, 12); if busy { ProgressView().padding() } }
+        ScrollView { VStack(alignment: .leading, spacing: 0) { PosterGrid(items: items) { Task { await more() } }.padding(.vertical, 12); if busy { ProgressView().frame(maxWidth: .infinity).padding() } } }
             .navigationTitle(shelf.title).toolbarTitleDisplayMode(.inline)
             .task { if items.isEmpty { items = store.shelves[shelf] ?? []; if items.isEmpty { await more() } } }
     }
