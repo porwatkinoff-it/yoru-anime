@@ -152,6 +152,8 @@ body.keys .card.kf .t { color: var(--accent); }
 .ep .ep-kind { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 17px; vertical-align: 1px; }
 .ep .ep-kind.filler { background: rgba(255, 184, 77, .16); color: #ffc46b; }
 .ep .ep-kind.recap { background: rgba(150, 170, 255, .16); color: #aab9ff; }
+.ep .ep-score { margin-right: 8px; font-weight: 700; }
+.ep .ep-score.high { color: var(--score-high); } .ep .ep-score.mid { color: var(--score-mid); } .ep .ep-score.low { color: var(--score-low); }
 .ep .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--progress); }
 .ep-sep { grid-column: 1 / -1; color: var(--muted); font-weight: 600; margin: 14px 0 2px; }
 
@@ -380,6 +382,7 @@ svg.inline { width: 16px; height: 16px; vertical-align: -3px; }
 .card .s.cap .rest { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .meta .score-text { display: inline-flex; gap: 12px; }
 .meta .score-text:empty { display: none; }
+.meta .imdb { display: contents; }
 .meta .sc { font-size: 15px; } .meta .sc i { font-size: 12px; }
 .badge-4k { position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 7px; background: rgba(4, 5, 8, .86); color: #ffd36e; font-size: 11px; font-weight: 800; letter-spacing: .4px; border: 1px solid rgba(255, 211, 110, .45); }
 .badge-4k[hidden], .badge-aired[hidden] { display: none; }

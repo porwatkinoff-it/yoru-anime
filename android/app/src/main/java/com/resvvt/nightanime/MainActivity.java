@@ -105,15 +105,16 @@ public class MainActivity extends Activity {
   t.setOnClickListener(v->click.run());return t;
  }
  int scoreColor(double s){return s>=8?SCORE_HIGH:s>=6.5?SCORE_MID:SCORE_LOW;}
- String scoreText(JSONObject item){double s=item.optDouble("myAnimeListScore",0);return s>0?String.format(Locale.forLanguageTag("ru"),"★ %.1f",s):"";}
+ // Оценка Шикимори (она же MyAnimeList). Оценку Anime 365 не показываем: это та же оценка, только старее.
+ double listScore(JSONObject item){return Shikimori.score(item.optInt("myAnimeListId"));}
+ String scoreText(JSONObject item){double s=listScore(item);return s>0?String.format(Locale.forLanguageTag("ru"),"★ %.1f",s):"";}
  CharSequence meta(JSONObject item,String rest){return scores(item,rest,true);}
- // Две оценки: Anime 365 (MyAnimeList) и Шикимори. Год или тип — только если оценок меньше двух, иначе строка не влезает в карточку.
+ // Оценка Шикимори, затем год или тип.
  CharSequence scores(JSONObject item,String rest,boolean always){
-  android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();int n=0;
-  double a=item.optDouble("myAnimeListScore",0),s=Shikimori.score(item.optInt("myAnimeListId"));
-  if(a>0){scorePart(b,"365",a);n++;}
-  if(s>0){scorePart(b,"Shiki",s);n++;}
-  if((always||n<2)&&rest!=null&&!rest.isEmpty()){if(b.length()>0)b.append("  ");b.append(rest);}
+  android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder();
+  double s=Shikimori.score(item.optInt("myAnimeListId"));
+  if(s>0)scorePart(b,"Shiki",s);
+  if(rest!=null&&!rest.isEmpty()){if(b.length()>0)b.append("  ");b.append(rest);}
   return b;
  }
  void scorePart(android.text.SpannableStringBuilder b,String label,double v){
@@ -613,7 +614,8 @@ public class MainActivity extends Activity {
   TextView t=bold(Api.title(item),15,TEXT);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);col.addView(t);
   col.addView(text(caption,13,State.hasNew(this,item.optInt("id"))?FRESH:MUTED));
   r.addView(col,new LinearLayout.LayoutParams(0,-2,1));
-  TextView s=bold(scoreText(item),13,scoreColor(item.optDouble("myAnimeListScore")));r.addView(s);
+  TextView s=bold(scoreText(item),13,scoreColor(listScore(item)));r.addView(s);
+  if(item.optInt("myAnimeListId")>0&&listScore(item)<=0){Shikimori.want(this,item.optInt("myAnimeListId"));live(s,()->{s.setText(scoreText(item));s.setTextColor(scoreColor(listScore(item)));});}
   r.setOnFocusChangeListener((v,f)->{r.setBackground(f?bg(0xff222a38,14,2,0xffffffff):bg(0x9911151d,14));if(f&&tv)scrollIntoView(v);});
   r.setOnClickListener(v->click.run());
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(8));r.setLayoutParams(lp);
@@ -625,8 +627,9 @@ public class MainActivity extends Activity {
  boolean autoResume;
  void openDetail(JSONObject item,boolean resume){autoResume=resume;push(()->detailScreen(item));}
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
- TextView scoreBox(String label,double v){
-  android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder(String.format(Locale.forLanguageTag("ru"),"%.2f",v));
+ TextView scoreBox(String label,double v){return scoreBox(label,v,2);}
+ TextView scoreBox(String label,double v,int digits){
+  android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder(String.format(Locale.forLanguageTag("ru"),"%."+digits+"f",v));
   b.setSpan(new android.text.style.ForegroundColorSpan(scoreColor(v)),0,b.length(),33);b.setSpan(new android.text.style.RelativeSizeSpan(1.7f),0,b.length(),33);b.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,b.length(),33);
   b.append("\n").append(label);
   TextView t=text("",10,MUTED);t.setText(b);t.setLineSpacing(0,.95f);t.setPadding(dp(10),dp(5),dp(10),dp(6));t.setBackground(bg(RAISED,10));
@@ -677,10 +680,12 @@ public class MainActivity extends Activity {
   TextView season=text(item.optString("season"),13,MUTED);texts.addView(season);
   gap(texts,8);LinearLayout scoreRow=row();scoreRow.setGravity(Gravity.CENTER_VERTICAL);texts.addView(scoreRow);
   JSONObject[] full={item};
-  Runnable paintScores=()->{scoreRow.removeAllViews();double a=full[0].optDouble("myAnimeListScore",0),s=Shikimori.score(full[0].optInt("myAnimeListId"));
-   if(a>0)scoreRow.addView(scoreBox("Anime 365",a));if(s>0)scoreRow.addView(scoreBox("Shikimori",s));
+  // Шикимори (она же MyAnimeList) и IMDb с seriesgraph.com; IMDb приходит позже.
+  Runnable paintScores=()->{scoreRow.removeAllViews();int mal=full[0].optInt("myAnimeListId");double s=Shikimori.score(mal),im=Imdb.get(this,mal);
+   if(s>0)scoreRow.addView(scoreBox("Shikimori",s,2));if(im>0)scoreRow.addView(scoreBox("IMDb",im,1));
    if(Shikimori.hasUhd(item.optInt("id"))){TextView u=bold("4K",12,ON_ACCENT);u.setPadding(dp(8),dp(3),dp(8),dp(3));u.setBackground(bg(ACCENT,6));scoreRow.addView(u);}};
-  paintScores.run();live(scoreRow,paintScores);Shikimori.wantUhd(this,item.optInt("id"));if(item.optInt("myAnimeListId")>0)Shikimori.want(this,item.optInt("myAnimeListId"));
+  paintScores.run();live(scoreRow,paintScores);
+  {int mal=item.optInt("myAnimeListId"),genImdb=generation;if(mal>0)io.execute(()->{double before=Imdb.get(this,mal),v=Imdb.load(this,mal);if(v!=before)runOnUiThread(()->{if(genImdb==generation)paintScores.run();});});}Shikimori.wantUhd(this,item.optInt("id"));if(item.optInt("myAnimeListId")>0)Shikimori.want(this,item.optInt("myAnimeListId"));
   info.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
   if(!tv){Button back=pill("‹",false,this::back);back.setTextSize(22);back.setContentDescription("Назад");FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(46),dp(46));bp.setMargins(side(),dp(4),0,0);head.addView(info,new FrameLayout.LayoutParams(-1,top));head.addView(back,bp);}
   else head.addView(info,new FrameLayout.LayoutParams(-1,top));
@@ -795,7 +800,9 @@ public class MainActivity extends Activity {
  final Map<Integer,Object[]> fillerTags=new HashMap<>();
  int detailMal;
  void paintFillerTag(TextView t,String s){t.setText(s);t.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);boolean f="Филлер".equals(s);t.setTextColor(f?0xffffc46b:0xffaab9ff);t.setBackground(bg(f?0x29ffb84d:0x2996aaff,6));}
- void paintFillers(Fillers.Marks m){for(Object[] o:fillerTags.values())paintFillerTag((TextView)o[0],Fillers.tag(m,(Double)o[1]));}
+ // Оценка серии с MyAnimeList: «★ 8,1», цвет как у остальных оценок.
+ void paintRating(TextView t,double v){t.setText(v>0?String.format(Locale.forLanguageTag("ru"),"★ %.1f",v):"");t.setVisibility(v>0?View.VISIBLE:View.GONE);t.setTextColor(scoreColor(v));}
+ void paintFillers(Fillers.Marks m){for(Object[] o:fillerTags.values()){paintFillerTag((TextView)o[0],Fillers.tag(m,(Double)o[1]));paintRating((TextView)o[2],Fillers.rating(m,(Double)o[1]));}}
  void renderEpisodes(JSONObject item,LinearLayout list,TextView status){
   list.removeAllViews();downloadButtons.clear();fillerTags.clear();
   Fillers.Marks marks=Fillers.get(this,detailMal);
@@ -816,8 +823,10 @@ public class MainActivity extends Activity {
    ArrayList<String> parts=new ArrayList<>();if(cur)parts.add("Продолжить");else if(done)parts.add("Просмотрено");if(!date.isEmpty())parts.add(date);if(!tv&&Downloads.done(this,id))parts.add("на устройстве");
    LinearLayout metaRow=row();metaRow.setGravity(Gravity.CENTER_VERTICAL);
    TextView tag=bold("",11,0xffffc46b);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);metaRow.addView(tag,tlp);
-   if(regular.contains(id))fillerTags.put(id,new Object[]{tag,e.optDouble("episodeInt")});
+   TextView rating=bold("",12,MUTED);LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-2,-2);rlp.rightMargin=dp(8);metaRow.addView(rating,rlp);
+   if(regular.contains(id))fillerTags.put(id,new Object[]{tag,e.optDouble("episodeInt"),rating});
    paintFillerTag(tag,Fillers.tag(regular.contains(id)?marks:null,e.optDouble("episodeInt")));
+   paintRating(rating,Fillers.rating(regular.contains(id)?marks:null,e.optDouble("episodeInt")));
    metaRow.addView(text(String.join(" · ",parts),12,cur?PROGRESS:MUTED));
    col.addView(metaRow);
    if(f>0&&f<1){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(180),dp(3));lp.topMargin=dp(5);col.addView(progressLine(f),lp);}

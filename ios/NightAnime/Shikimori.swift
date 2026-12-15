@@ -605,13 +605,14 @@ struct ShikiRate: Identifiable, Codable, Equatable {
     }
 }
 
-// Филлеры и рекапы в списке серий. Ни Anime 365, ни Шикимори их не знают, а на MyAnimeList пометки есть
+// Филлеры, рекапы и оценки серий. Ни Anime 365, ни Шикимори их не знают, а на MyAnimeList всё это есть
 // в списке серий (myanimelist.net/anime/<id>/_/episode, по 100 серий на страницу). Jikan, который отдаёт
 // то же самое в JSON, из России не открывается, поэтому читаем саму страницу. Ответ хранится:
 // у онгоинга (или пока статус неизвестен) сутки, у вышедшего — две недели.
 @MainActor final class Fillers: ObservableObject {
     static let shared = Fillers()
-    struct Marks { var filler = Set<Int>(), recap = Set<Int>() }
+    // score — оценки серий из опроса MyAnimeList, от 1 до 5.
+    struct Marks { var filler = Set<Int>(), recap = Set<Int>(), score: [Int: Double] = [:] }
     @Published private(set) var marks: [Int: Marks] = [:]
     private var stamps: [Int: (time: Double, ongoing: Bool)] = [:]
     private var loading = Set<Int>()
@@ -621,8 +622,10 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         guard let d = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: [String: Any]] else { return }
         for (k, v) in d {
             guard let id = Int(k), let t = v["t"] as? Double else { continue }
-            marks[id] = Marks(filler: Set(v["f"] as? [Int] ?? []), recap: Set(v["r"] as? [Int] ?? []))
-            stamps[id] = (t, v["o"] as? Bool ?? true)
+            let sc = (v["s"] as? [String: Double] ?? [:]).reduce(into: [Int: Double]()) { if let n = Int($1.key) { $0[n] = $1.value } }
+            marks[id] = Marks(filler: Set(v["f"] as? [Int] ?? []), recap: Set(v["r"] as? [Int] ?? []), score: sc)
+            // В 2.3.10 оценок серий не было: такие записи загружаем заново.
+            stamps[id] = (v["s"] == nil ? 0 : t, v["o"] as? Bool ?? true)
         }
     }
 
@@ -630,6 +633,12 @@ struct ShikiRate: Identifiable, Codable, Equatable {
     func tag(_ mal: Int, _ n: Double) -> String? {
         guard mal > 0, n > 0, n == n.rounded(), let m = marks[mal] else { return nil }
         return m.filler.contains(Int(n)) ? "Филлер" : m.recap.contains(Int(n)) ? "Рекап" : nil
+    }
+
+    // Оценка серии по десятибалльной шкале (на MyAnimeList зрители ставят от 1 до 5) или nil.
+    func rating(_ mal: Int, _ n: Double) -> Double? {
+        guard mal > 0, n > 0, n == n.rounded(), let v = marks[mal]?.score[Int(n)], v > 0 else { return nil }
+        return v * 2
     }
 
     func load(_ item: AnimeItem) async {
@@ -651,7 +660,7 @@ struct ShikiRate: Identifiable, Codable, Equatable {
             if code == 404 && offset > 0 { break }
             guard code == 200, let html = String(data: data, encoding: .utf8) else { return }
             let page = await Task.detached { Self.parse(html) }.value
-            m.filler.formUnion(page.filler); m.recap.formUnion(page.recap)
+            m.filler.formUnion(page.filler); m.recap.formUnion(page.recap); m.score.merge(page.score) { $1 }
             if page.rows < 100 { break }
             offset += 100
             try? await Task.sleep(for: .milliseconds(600))
@@ -660,21 +669,129 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         save()
     }
 
-    nonisolated static func parse(_ html: String) -> (filler: [Int], recap: [Int], rows: Int) {
+    nonisolated static func parse(_ html: String) -> (filler: [Int], recap: [Int], score: [Int: Double], rows: Int) {
         let rows = html.components(separatedBy: "class=\"episode-list-data").dropFirst()
-        var filler: [Int] = [], recap: [Int] = []
+        var filler: [Int] = [], recap: [Int] = [], score: [Int: Double] = [:]
         for row in rows {
             guard let a = row.range(of: "data-raw=\""), let b = row[a.upperBound...].firstIndex(of: "\""), let n = Int(row[a.upperBound..<b]), n > 0 else { continue }
+            // Оценка — в том же теге, что и класс episode-poll (у серии без голосов её может не быть).
+            if let p = row.range(of: "episode-poll"), let end = row[p.upperBound...].firstIndex(of: ">") {
+                let cell = row[p.upperBound..<end]
+                if let a2 = cell.range(of: "data-raw=\""), let b2 = cell[a2.upperBound...].firstIndex(of: "\""), let v = Double(cell[a2.upperBound..<b2]), v > 0 { score[n] = v }
+            }
             let head = row.range(of: "episode-aired").map { row[..<$0.lowerBound] } ?? row[...]
             if head.contains("icon-episode-type-bg\">Filler<") { filler.append(n) }
             else if head.contains("icon-episode-type-bg\">Recap<") { recap.append(n) }
         }
-        return (filler, recap, rows.count)
+        return (filler, recap, score, rows.count)
     }
 
     private func save() {
         var d: [String: [String: Any]] = [:]
-        for (id, m) in marks { if let s = stamps[id] { d["\(id)"] = ["t": s.time, "o": s.ongoing, "f": Array(m.filler), "r": Array(m.recap)] } }
+        for (id, m) in marks { if let s = stamps[id] { d["\(id)"] = ["t": s.time, "o": s.ongoing, "f": Array(m.filler), "r": Array(m.recap), "s": Dictionary(uniqueKeysWithValues: m.score.map { ("\($0.key)", $0.value) })] } }
         UserDefaults.standard.set(d, forKey: Self.key)
+    }
+}
+
+// Оценка IMDb на странице аниме. Её отдаёт seriesgraph.com (поиск по TMDB, на странице сериала — оценка IMDb
+// и номер на MyAnimeList). Сопоставление проверяем, чтобы не показать оценку чужого сериала:
+//  1) номер MyAnimeList у seriesgraph совпал с нашим;
+//  2) или совпали название и год начала (One Piece, Hunter x Hunter 2011 — у них номера MAL нет);
+//  3) или это продолжение: франшиза на Шикимори та же (на TMDB второй сезон — часть того же сериала).
+// Ответ хранится неделю, «не нашли» — три дня. Спрашиваем только при открытии страницы аниме.
+@MainActor final class Imdb: ObservableObject {
+    static let shared = Imdb()
+    @Published private(set) var values: [Int: Double] = [:]
+    private var stamps: [Int: Double] = [:]
+    private var loading = Set<Int>()
+    private static let key = "imdb", site = "https://seriesgraph.com"
+    struct Show { var mal = 0, vote = 0.0, year = 0, name = "" }
+
+    init() {
+        guard let d = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: [String: Double]] else { return }
+        for (k, v) in d { if let id = Int(k), let t = v["t"] { stamps[id] = t; values[id] = v["v"] ?? 0 } }
+    }
+
+    func value(_ mal: Int) -> Double? { mal > 0 ? values[mal].flatMap { $0 > 0 ? $0 : nil } : nil }
+
+    func load(_ mal: Int) async {
+        guard mal > 0, !loading.contains(mal) else { return }
+        #if DEBUG
+        if QA.has("--fixtures") { return }
+        #endif
+        if let t = stamps[mal], Date().timeIntervalSince1970 - t < ((values[mal] ?? 0) > 0 ? 7 : 3) * 86400 { return }
+        loading.insert(mal); defer { loading.remove(mal) }
+        let found: Show?
+        do { found = try await find(mal) } catch { return }   // сеть подвела — спросим в другой раз
+        values[mal] = found?.vote ?? 0; stamps[mal] = Date().timeIntervalSince1970
+        var d: [String: [String: Double]] = [:]
+        for (id, t) in stamps { d["\(id)"] = ["t": t, "v": values[id] ?? 0] }
+        UserDefaults.standard.set(d, forKey: Self.key)
+    }
+
+    private func text(_ s: String) async throws -> String {
+        guard let url = URL(string: s) else { throw URLError(.badURL) }
+        var r = URLRequest(url: url, timeoutInterval: 20); r.setValue("Yoru/2.3", forHTTPHeaderField: "User-Agent")
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return String(decoding: data, as: UTF8.self)
+    }
+    private func anime(_ id: Int) async throws -> [String: Any] {
+        guard let o = try await Shikimori.json("/api/animes/\(id)") as? [String: Any] else { throw URLError(.cannotParseResponse) }
+        return o
+    }
+
+    nonisolated static func norm(_ s: String) -> String {
+        var t = s.lowercased()
+        if let r = t.range(of: #"\(\d{4}\)\s*$"#, options: .regularExpression) { t.removeSubrange(r) }
+        return t.filter { ($0 >= "a" && $0 <= "z") || ($0 >= "0" && $0 <= "9") }
+    }
+    nonisolated static func base(_ s: String) -> String {
+        s.replacingOccurrences(of: #"\s*(season\s*\d+|\d+(st|nd|rd|th)\s*season|part\s*\d+)\s*$"#, with: "", options: [.regularExpression, .caseInsensitive]).trimmingCharacters(in: .whitespaces)
+    }
+    nonisolated static func show(_ html: String) -> Show {
+        let s = html.replacingOccurrences(of: "\\\"", with: "\"")
+        func first(_ pattern: String, in t: Substring) -> String? {
+            guard let r = t.range(of: pattern, options: .regularExpression) else { return nil }
+            let m = t[r]; guard let c = m.firstIndex(of: ":") else { return nil }
+            return m[m.index(after: c)...].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        }
+        var out = Show()
+        if let r = s.range(of: #""malInfo":\{"malId":\d+"#, options: .regularExpression) { out.mal = Int(s[r].split(separator: ":").last ?? "") ?? 0 }
+        let info = s.range(of: "\"showInfo\":{").map { s[$0.lowerBound...] } ?? s[...]
+        out.vote = Double(first(#""voteAverage":[0-9.]+"#, in: info) ?? "") ?? 0
+        out.year = Int((first(#""firstAirDate":"\d{4}"#, in: info) ?? "").prefix(4)) ?? 0
+        out.name = first(#""name":"[^"]+""#, in: info) ?? ""
+        return out
+    }
+
+    // nil — не нашли; ошибка — сеть подвела.
+    private func find(_ mal: Int) async throws -> Show? {
+        let a = try await anime(mal)
+        var names = (a["english"] as? [Any] ?? []).compactMap { $0 as? String }
+        if let n = a["name"] as? String { names.append(n) }
+        var seen = Set<Int>(), found: [Int] = []
+        for q in names.map(Self.base) where !q.isEmpty {
+            var c = URLComponents(string: Self.site + "/api/shows/search")!; c.queryItems = [URLQueryItem(name: "searchTerm", value: q)]
+            let o = try JSONSerialization.jsonObject(with: Data(try await text(c.url!.absoluteString).utf8)) as? [String: Any]
+            for x in (o?["results"] as? [[String: Any]] ?? []).prefix(4) {
+                guard let id = x["id"] as? Int, !seen.contains(id) else { continue }
+                if x["original_language"] as? String == "ja" || (x["origin_country"] as? [String] ?? []).contains("JP") { seen.insert(id); found.append(id) }
+            }
+        }
+        var pages: [Show] = []
+        for id in found.prefix(3) {
+            let p = Self.show(try await text(Self.site + "/show/\(id)"))
+            if p.mal == mal { return p }
+            pages.append(p)
+        }
+        let year = Int(((a["aired_on"] as? String) ?? "").prefix(4)) ?? 0
+        if let p = pages.first(where: { p in p.year == year && names.contains { Self.norm($0) == Self.norm(p.name) } }) { return p }
+        guard let fr = a["franchise"] as? String, !fr.isEmpty else { return nil }
+        var same: [Show] = []
+        for p in pages where p.mal > 0 && (year == 0 || p.year <= year) {
+            if try await anime(p.mal)["franchise"] as? String == fr { same.append(p) }
+        }
+        return same.max { $0.year < $1.year }
     }
 }

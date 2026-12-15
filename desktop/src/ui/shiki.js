@@ -4,6 +4,7 @@
 // Есть ли 4K, узнаём по переводам сериала (не больше трёх запросов сразу), ответ хранится двое суток.
 import * as D from './data.js';
 import { applyMark } from './marks.js';
+import * as Imdb from './imdb.js';
 
 export const SITE = 'https://shikimori.io';
 const S = D.S;
@@ -75,21 +76,21 @@ function pump() {
 }
 
 // ---------- Разметка ----------
-// Подпись карточки: «365 8,1 · Shiki 8,3 · ТВ» — год прячем, когда видны обе оценки (иначе строка не влезает).
+// Подпись карточки: «Shiki 8,3 · 2024 ТВ». Оценку Anime 365 не показываем: она почти повторяет Шикимори.
 const num = s => s > 0 ? s.toFixed(1).replace('.', ',') : '';
 const sc = (label, s) => s > 0 ? `<span class="sc ${D.scoreClass(s)}"><i>${label}</i>${num(s)}</span>` : '';
 export function caption(it) {
   const sh = score(it);
-  const parts = [sc('365', it.score), sc('Shiki', sh)].filter(Boolean);
-  const rest = parts.length > 1 ? it.kind : it.subtitle;
-  return parts.join('') + (rest ? `<span class="rest">${escText(rest)}</span>` : '');
+  return sc('Shiki', sh) + (it.subtitle ? `<span class="rest">${escText(it.subtitle)}</span>` : '');
 }
 const escText = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const capHTML = it => (remember(it), `<div class="s cap" data-sk="${it.id}" data-mal="${it.malId || 0}">${caption(it)}</div>`);
 export const uhdBadge = it => `<span class="badge-4k" data-uhd="${it.id}" ${hasUhd(it.id) ? '' : 'hidden'}>4K</span>`;
+// Оценки на странице аниме: Шикимори (она же MyAnimeList) и IMDb (с seriesgraph.com, приходит позже).
+const detailScores = it => sc('Shiki', score(it)) + `<span class="imdb" data-imdb="${it.malId || 0}">${sc('IMDb', Imdb.get(it.malId))}</span>`;
+export const paintImdb = mal => document.querySelectorAll(`[data-imdb="${mal}"]`).forEach(el => { el.innerHTML = sc('IMDb', Imdb.get(mal)); });
 export function scoresLine(it) {
-  const sh = score(it);
-  return `<span class="score-text" data-skd="${it.id}" data-mal="${it.malId || 0}">${sc('365', it.score)}${sc('Shiki', sh)}</span>${hasUhd(it.id) ? '<span class="tag-4k">4K</span>' : ''}`;
+  return `<span class="score-text" data-skd="${it.id}" data-mal="${it.malId || 0}">${detailScores(it)}</span>${hasUhd(it.id) ? '<span class="tag-4k">4K</span>' : ''}`;
 }
 
 // Карточки, попавшие в DOM, ждут показа на экране; тогда спрашиваем оценку и 4K.
@@ -116,7 +117,7 @@ function paint(kind, ids) {
     if (kind === 'shiki') {
       document.querySelectorAll(`[data-mal="${id}"]`).forEach(el => {
         const it = items.get(+(el.dataset.sk || el.dataset.skd)); if (!it) return;
-        el.innerHTML = el.dataset.sk ? caption(it) : sc('365', it.score) + sc('Shiki', score(it));
+        el.innerHTML = el.dataset.sk ? caption(it) : detailScores(it);
         document.querySelectorAll(`[data-aired="${it.id}"]`).forEach(b => { const t = airedText(it); b.textContent = t; b.hidden = !t; });
       });
     } else document.querySelectorAll(`[data-uhd="${id}"]`).forEach(el => { el.hidden = !hasUhd(id); });
