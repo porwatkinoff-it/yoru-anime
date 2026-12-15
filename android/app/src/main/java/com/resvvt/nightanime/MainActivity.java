@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
  boolean libraryManga,downloadsManga;
 
  @Override public void onCreate(Bundle b){
-  super.onCreate(b);
+  super.onCreate(b);shownWidthDp=getResources().getConfiguration().screenWidthDp;
   tv=getPackageManager().hasSystemFeature("android.software.leanback");
   Shikimori.listener=this::shikiChanged;
   // Отладка: телефонная раскладка на приставке (проверка загрузок без телефона под рукой).
@@ -263,7 +263,9 @@ public class MainActivity extends Activity {
  static void changeText(TextView view,CharSequence value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
 
  // ───────────── Карточки и полки ─────────────
- int posterWidth(){return dp(tv?132:112);}
+ // Широкое окно (раскрытый складной телефон, планшет, свободное окно от 600 dp) — крупные постеры, как на iPad.
+ boolean wide(){return !tv&&getResources().getConfiguration().screenWidthDp>=600;}
+ int posterWidth(){return dp(tv?132:wide()?150:112);}
  View card(JSONObject item,int width,float progress,String caption,boolean resume){
   LinearLayout c=column();c.setId(View.generateViewId());c.setFocusable(true);c.setDefaultFocusHighlightEnabled(false);c.setClickable(true);c.setContentDescription(Api.title(item));c.setPadding(0,dp(4),0,dp(4));
   FrameLayout frame=new FrameLayout(this);frame.setBackground(bg(SURFACE,12));frame.setClipToOutline(true);
@@ -440,7 +442,8 @@ public class MainActivity extends Activity {
   if(!tv)return; // на телефоне баннера нет — только сообщение об ошибке выше
   JSONObject item=a.optJSONObject(Math.min(heroPick,a.length()-1));
   boolean started=State.episodes(this).getInt("last-"+item.optInt("id"),0)!=0;
-  int height=dp(tv?300:540);
+  // Широкое окно (раскрытый складной телефон, планшет) — обложка слева и описание справа, как на ТВ.
+  boolean sideBySide=tv||wide();int height=dp(tv?300:wide()?400:540);
   hero.addView(backdrop(item,height),new FrameLayout.LayoutParams(-1,height));
   hero.addView(shade(),new FrameLayout.LayoutParams(-1,height));
   ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(bg(SURFACE,16));cover.setClipToOutline(true);cover.setElevation(dp(10));
@@ -451,16 +454,16 @@ public class MainActivity extends Activity {
   Button list=pill(isFavorite(item)?"✓  В списке":"＋  Мой список",false,null);
   list.setOnClickListener(v->{toggleFavorite(item);list.setText(isFavorite(item)?"✓  В списке":"＋  Мой список");});
   cover.setOnClickListener(v->openDetail(item,false));
-  if(tv){
+  if(sideBySide){
    LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(side(),dp(10),side(),dp(10));
    r.addView(cover,new LinearLayout.LayoutParams(dp(170),dp(255)));
    LinearLayout info=column();info.setPadding(dp(28),0,0,0);
    info.addView(title);gap(info,6);info.addView(metaLine);gap(info,10);
-   TextView d=text(description(item),15,0xddf2f5fb);d.setMaxLines(3);d.setEllipsize(android.text.TextUtils.TruncateAt.END);d.setLineSpacing(0,1.15f);info.addView(d,new LinearLayout.LayoutParams(dp(620),-2));
+   TextView d=text(description(item),15,0xddf2f5fb);d.setMaxLines(3);d.setEllipsize(android.text.TextUtils.TruncateAt.END);d.setLineSpacing(0,1.15f);info.addView(d,new LinearLayout.LayoutParams(tv?dp(620):-1,-2));
    gap(info,16);LinearLayout buttons=row();buttons.addView(play);buttons.addView(new View(this),new LinearLayout.LayoutParams(dp(12),1));buttons.addView(list);info.addView(buttons);
    r.addView(info,new LinearLayout.LayoutParams(0,-2,1));
    hero.addView(r,new FrameLayout.LayoutParams(-1,height));
-   play.post(play::requestFocus);
+   if(tv)play.post(play::requestFocus);
   }else{
    LinearLayout col=column();col.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);col.setPadding(side(),0,side(),dp(8));
    col.addView(cover,new LinearLayout.LayoutParams(dp(196),dp(294)));gap(col,14);
@@ -667,15 +670,15 @@ public class MainActivity extends Activity {
  void detailScreen(JSONObject item){
   boolean resume=autoResume;autoResume=false;int gen0=generation;
   State.withMal(this,item);LinearLayout body=page();current=item;episodes=null;detailMal=item.optInt("myAnimeListId");
-  int top=tv?dp(250):dp(300);
+  int top=tv?dp(250):dp(wide()?340:300);
   FrameLayout head=new FrameLayout(this);body.addView(head,new LinearLayout.LayoutParams(-1,top));
   head.addView(backdrop(item,top),new FrameLayout.LayoutParams(-1,top));head.addView(shade(),new FrameLayout.LayoutParams(-1,top));
   LinearLayout info=row();info.setGravity(Gravity.BOTTOM);info.setPadding(side(),dp(tv?16:56),side(),dp(6));
   ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(bg(SURFACE,14));cover.setClipToOutline(true);cover.setElevation(dp(8));
   poster(cover,item.optString("posterUrl",item.optString("posterUrlSmall")),dp(240));
-  info.addView(cover,new LinearLayout.LayoutParams(dp(tv?150:124),dp(tv?225:186)));
+  info.addView(cover,new LinearLayout.LayoutParams(dp(tv?150:wide()?170:124),dp(tv?225:wide()?255:186)));
   LinearLayout texts=column();texts.setPadding(dp(16),0,0,0);
-  TextView title=bold(Api.title(item),tv?28:22,TEXT);title.setMaxLines(4);title.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(title);gap(texts,6);
+  TextView title=bold(Api.title(item),tv?28:wide()?30:22,TEXT);title.setMaxLines(4);title.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(title);gap(texts,6);
   TextView metaLine=text("",13,MUTED);metaLine.setText(join(item.optString("typeTitle"),item.optInt("year")>0?""+item.optInt("year"):""));texts.addView(metaLine);
   TextView season=text(item.optString("season"),13,MUTED);texts.addView(season);
   gap(texts,8);LinearLayout scoreRow=row();scoreRow.setGravity(Gravity.CENTER_VERTICAL);texts.addView(scoreRow);
@@ -1166,6 +1169,15 @@ public class MainActivity extends Activity {
  void continueWatching(){try{SharedPreferences lp=State.lastPlay(this);if(!lp.contains("item"))return;JSONObject item=new JSONObject(lp.getString("item","{}")),ep=new JSONObject(lp.getString("episode","{}"));autoPlay=ep.optInt("id");if(tab!=0)showTab(0);openDetail(item,false);}catch(Exception ignored){}}
 
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(intent.hasExtra("development_test_video")||intent.getBooleanExtra("development_test_subscriber",false))recreate();else if(intent.getBooleanExtra("continue",false))continueWatching();else if(intent.getBooleanExtra("downloads",false))showTab(3);}
+ // Складной телефон сложили или раскрыли, окно повернули или изменили: экран не пересоздаётся (история переходов
+ // и место в списке остаются), а текущая страница перерисовывается под новую ширину — колонки и размеры постеров.
+ // Меняется только высота (например, окно потянули вниз) — раскладка та же, страницу не трогаем.
+ int shownWidthDp;
+ @Override public void onConfigurationChanged(android.content.res.Configuration c){
+  super.onConfigurationChanged(c);
+  if(tv||c.screenWidthDp==shownWidthDp)return;
+  shownWidthDp=c.screenWidthDp;refresh();
+ }
  @Override protected void onResume(){super.onResume();active=true;if(ticker!=null){handler.removeCallbacks(ticker);handler.post(ticker);}if(Updater.due(this))checkUpdates(false);if(pendingUpdate!=null&&Updater.canInstall(this)){Updater.Release r=pendingUpdate;pendingUpdate=null;startUpdate(r);}if(!tv){Sync.run(this,()->{if(current==null)refresh();});io.execute(()->DownloadService.ensure(this));}Yoru.listener=()->{if(active&&current==null)refresh();};Yoru.syncLater(this);}
  @Override protected void onPause(){super.onPause();active=false;Yoru.syncLater(this);if(ticker!=null)handler.removeCallbacks(ticker);if(!stack.isEmpty()&&scroll!=null)stack.get(stack.size()-1).scrollY=scroll.getScrollY();}
  @Override protected void onActivityResult(int req,int res,Intent data){

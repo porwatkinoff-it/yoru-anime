@@ -50,13 +50,20 @@ final class PlayerController: UIViewController {
         #if DEBUG
         if QA.has("--player-portrait") { return .portrait }
         #endif
-        return UIDevice.current.userInterfaceIdiom == .phone ? .landscape : .all
+        return traitCollection.userInterfaceIdiom == .phone ? .landscape : .all
     }
     // Ряд действий: в горизонтальном положении — значок и подпись в строку, в вертикальном — значок над короткой
     // подписью, кнопки равной ширины, чтобы все помещались на узком экране.
     var actionRow: UIStackView!, bottomStack: UIStackView!, actionButtons: [UIButton] = [], compactRow: Bool?, bottomSides: [NSLayoutConstraint] = []
     let rowSpacer = UIView()
-    var phoneRow: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    // Короткие подписи («1×», «Опенинг») — когда окно узкое; на раскрытом складном iPhone и iPad — полные.
+    var phoneRow: Bool { traitCollection.horizontalSizeClass == .compact }
+    weak var skipButton: UIButton?
+    func updateWideTitles() {
+        setTitle(skipButton, phoneRow ? "Опенинг" : "Пропустить опенинг", "Опенинг")
+        let r = engine?.rate ?? 1
+        setTitle(speedButton, phoneRow ? rateText(r) : "Скорость " + rateText(r), rateText(r))
+    }
     var buttonTitles: [ObjectIdentifier: (wide: String, compact: String)] = [:]
     func setTitle(_ b: UIButton?, _ wide: String, _ compact: String) {
         guard let b else { return }
@@ -124,6 +131,7 @@ final class PlayerController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .black; surface.backgroundColor = .black
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _: UITraitCollection) in self.updateWideTitles() }
         pin(surface, to: view)
         let tap = UITapGestureRecognizer(target: self, action: #selector(togglePanel)); surface.addGestureRecognizer(tap)
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapSeek(_:))); doubleTap.numberOfTapsRequired = 2; surface.addGestureRecognizer(doubleTap)
@@ -179,7 +187,8 @@ final class PlayerController: UIViewController {
         subButton.menu = UIMenu(title: "Субтитры", children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.subMenuItems() ?? []) }])
         let skip = actionButton("forward.fill", "Пропустить опенинг") { [weak self] in self?.skipIntro() }
         var actions: [UIButton] = [skip, speedButton, subButton, qualityButton]
-        setTitle(skip, UIDevice.current.userInterfaceIdiom == .pad ? "Пропустить опенинг" : "Опенинг", "Опенинг"); setTitle(speedButton, phoneRow ? "1×" : "Скорость 1×", "1×")
+        skipButton = skip
+        setTitle(skip, phoneRow ? "Опенинг" : "Пропустить опенинг", "Опенинг"); setTitle(speedButton, phoneRow ? "1×" : "Скорость 1×", "1×")
         setTitle(subButton, "Субтитры", "Субтитры"); setTitle(qualityButton, label(playback.options[selected].height), label(playback.options[selected].height))
         let eb = actionButton("play.rectangle", "Плеер"); eb.showsMenuAsPrimaryAction = true; eb.accessibilityLabel = "Плеер"
         eb.menu = UIMenu(title: "Плеер", children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.engineMenuItems() ?? []) }])
@@ -233,7 +242,7 @@ final class PlayerController: UIViewController {
         #if DEBUG
         if QA.has("--player-portrait") { return }
         #endif
-        if UIDevice.current.userInterfaceIdiom == .phone, let scene = view.window?.windowScene { setNeedsUpdateOfSupportedInterfaceOrientations(); scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
+        if traitCollection.userInterfaceIdiom == .phone, let scene = view.window?.windowScene { setNeedsUpdateOfSupportedInterfaceOrientations(); scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
     }
     func thumb(_ d: CGFloat) -> UIImage { UIGraphicsImageRenderer(size: CGSize(width: d, height: d)).image { _ in UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: d, height: d)).fill() } }
     func label(_ h: Int) -> String { h >= 2160 ? "4K UHD" : h > 0 ? "\(h)p" : "Авто" }
@@ -523,7 +532,7 @@ final class PlayerController: UIViewController {
         isClosing = true; timer?.invalidate(); countdownTimer?.invalidate(); hideWork?.cancel(); pip?.stop(); engine?.stop()
         stopNowPlaying()
         UIApplication.shared.isIdleTimerDisabled = false; if let file = subtitleFile { try? FileManager.default.removeItem(at: file) }
-        if UIDevice.current.userInterfaceIdiom == .phone, let scene = view.window?.windowScene { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+        if traitCollection.userInterfaceIdiom == .phone, let scene = view.window?.windowScene { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
         onClose?(done, next)
         // Страховка: если экран плеера почему-то остался, через пару секунд закрываем его сами.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.forceDismiss() }

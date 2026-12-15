@@ -45,10 +45,9 @@ struct MangaLibraryView: View {
             if manga.recent.isEmpty {
                 EmptyState(icon: "book", title: "Вы ещё ничего не читали", text: "Открытая манга появится здесь и на полке «Продолжить чтение»").padding(.top, 40)
             } else {
-                let g = Metrics.grid
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(g.width), spacing: 12, alignment: .top), count: g.count), alignment: .leading, spacing: 18) {
+                CardGrid { cardWidth in
                     ForEach(manga.recent) { item in
-                        NavigationLink(value: item) { MangaCard(item: item, caption: manga.positions[item.id].map { "\($0.title) · стр. \($0.page + 1)" }, badge: item.source.title, width: g.width) }.buttonStyle(.plain)
+                        NavigationLink(value: item) { MangaCard(item: item, caption: manga.positions[item.id].map { "\($0.title) · стр. \($0.page + 1)" }, badge: item.source.title, width: cardWidth) }.buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 18).padding(.vertical, 12)
             }
@@ -89,12 +88,14 @@ struct MangaDownloadsView: View {
 }
 
 struct MangaCard: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @ObservedObject var marks = MangaMarks.shared
     let item: MangaItem
     var caption: String? = nil
     var badge: String? = nil
-    var width: CGFloat = Metrics.poster.width
+    var width: CGFloat? = nil
     var body: some View {
+        let width = self.width ?? Metrics.poster(sizeClass).width
         let mark = marks.mark(item)
         VStack(alignment: .leading, spacing: 5) {
             ZStack {
@@ -152,10 +153,9 @@ struct MangaHomeView: View {
                 }
                 Text(query.isEmpty ? (manga.source == .mangalib ? "Популярное на MangaLib" : "Манга на Com-X") : "Найдено на \(manga.source.title)")
                     .font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text).padding(.horizontal, 18)
-                let g = Metrics.grid
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(g.width), spacing: 12, alignment: .top), count: g.count), alignment: .leading, spacing: 18) {
+                CardGrid { cardWidth in
                     ForEach(items) { item in
-                        NavigationLink(value: item) { MangaCard(item: item, width: g.width) }.buttonStyle(.plain)
+                        NavigationLink(value: item) { MangaCard(item: item, width: cardWidth) }.buttonStyle(.plain)
                             .onAppear { if item.id == items.last?.id, more, !loading { Task { await load(reset: false) } } }
                     }
                 }.padding(.horizontal, 18)
@@ -217,6 +217,7 @@ struct MangaHomeView: View {
 struct ReaderStart: Identifiable { let id = UUID(); let details: MangaDetails; let index: Int; let page: Int }
 
 struct MangaTitleView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let item: MangaItem
     @ObservedObject var shiki = Shikimori.shared
     @ObservedObject var manga = MangaStore.shared
@@ -251,7 +252,7 @@ struct MangaTitleView: View {
     var header: some View {
         HStack(alignment: .top, spacing: 16) {
             ZStack { Night.surface; CachedPoster(url: current.cover, fill: true) }
-                .frame(width: Metrics.regular ? 170 : 124, height: Metrics.regular ? 255 : 186).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke))
+                .frame(width: Metrics.regular(sizeClass) ? 170 : 124, height: Metrics.regular(sizeClass) ? 255 : 186).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke))
             VStack(alignment: .leading, spacing: 6) {
                 Text(current.title).font(.system(size: 21, weight: .heavy)).foregroundStyle(Night.text).fixedSize(horizontal: false, vertical: true)
                 if !current.subtitle.isEmpty { Text(current.subtitle).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2) }
