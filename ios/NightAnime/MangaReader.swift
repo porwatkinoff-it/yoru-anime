@@ -259,7 +259,18 @@ final class PageController: UIViewController, UIScrollViewDelegate, UIGestureRec
         failed.frame = view.bounds.insetBy(dx: 30, dy: 0); failed.autoresizingMask = [.flexibleWidth, .flexibleHeight]; view.addSubview(failed)
         let double = UITapGestureRecognizer(target: self, action: #selector(zoom(_:))); double.numberOfTapsRequired = 2; double.delegate = self
         scroll.addGestureRecognizer(double)
-        let width = UIScreen.main.bounds.width * UIScreen.main.scale, url = url
+        // Картинка грузится при первой раскладке, когда известна ширина окна (см. viewDidLayoutSubviews).
+        // Другой экран (другая плотность пикселей) — картинку раскодируем заново под него.
+        registerForTraitChanges([UITraitDisplayScale.self]) { (self: Self, _: UITraitCollection) in self.reloadIfBlurry(force: true) }
+    }
+    // Картинка раскодирована под ширину окна в пикселях: на складном iPhone и в Split View окно меняет размер,
+    // и если оно стало заметно шире, раскодируем заново, чтобы страница не была мутной (decode берёт запас ×1,5).
+    private var decodedWidth: CGFloat = 0
+    private var neededWidth: CGFloat { view.bounds.width * traitCollection.displayScale }
+    private func load() {
+        let width = neededWidth, url = url
+        decodedWidth = width
+        task?.cancel()
         task = Task { [weak self] in
             do {
                 let data = try await MangaImages.fetch(url)
@@ -270,9 +281,15 @@ final class PageController: UIViewController, UIScrollViewDelegate, UIGestureRec
             } catch { self?.fail(error.localizedDescription) }
         }
     }
+    private func reloadIfBlurry(force: Bool = false) {
+        guard view.bounds.width > 0 else { return }
+        if decodedWidth == 0 { load(); return }
+        guard imageView.image != nil else { return }
+        if force ? neededWidth != decodedWidth : neededWidth > decodedWidth * 1.4 { load() }
+    }
     deinit { task?.cancel() }
     func fail(_ text: String) { spinner.stopAnimating(); failed.text = "Страница \(index + 1) не загрузилась\n\(text)"; failed.isHidden = false }
-    override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); if scroll.zoomScale == 1 { layout() } }
+    override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); if scroll.zoomScale == 1 { layout() }; reloadIfBlurry() }
     func layout() {
         guard let image = imageView.image, image.size.width > 0 else { return }
         let b = view.bounds.size, ratio = image.size.height / image.size.width

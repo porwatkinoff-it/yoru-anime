@@ -108,14 +108,34 @@ extension View {
 
 // MARK: Общие элементы
 
+// Размеры зависят не от устройства, а от места, которое есть у окна: на складном iPhone, в Split View
+// и в Stage Manager окно меняет размер на ходу. Широкое окно (regular) — крупные постеры, как на iPad.
 enum Metrics {
-    static var regular: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-    static var poster: CGSize { regular ? CGSize(width: 150, height: 225) : CGSize(width: 112, height: 168) }
-    // Ширина карточки в сетке: столько колонок, сколько помещается (на iPhone — три), без пустых зазоров.
-    static var grid: (count: Int, width: CGFloat) {
-        let w = UIScreen.main.bounds.width - 36
-        let count = max(3, Int((w + 12) / (poster.width + 12)))
+    static func regular(_ size: UserInterfaceSizeClass?) -> Bool { size == .regular }
+    static func poster(_ size: UserInterfaceSizeClass?) -> CGSize { regular(size) ? CGSize(width: 150, height: 225) : CGSize(width: 112, height: 168) }
+    // Ширина карточки в сетке шириной width: столько колонок, сколько помещается (не меньше трёх), без пустых зазоров.
+    static func grid(width w: CGFloat, size: UserInterfaceSizeClass?) -> (count: Int, width: CGFloat) {
+        let count = max(3, Int((w + 12) / (poster(size).width + 12)))
         return (count, floor((w - 12 * CGFloat(count - 1)) / CGFloat(count)))
+    }
+}
+// Сетка карточек по ширине своего места: при сгибании, развороте и изменении окна колонки пересчитываются.
+struct CardGrid<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var width: CGFloat = 0
+    @ViewBuilder let content: (CGFloat) -> Content
+    var body: some View {
+        // Колонки гибкие: сетка всегда занимает ровно предложенную ширину. С колонками фиксированной ширины она
+        // раздвигала экран, если тот на миг становился шире (переход на раскрытом iPhone Duo), и потом не давала
+        // ему сузиться — левая колонка уезжала за край. Ширину карточки считаем по пустой полоске над сеткой.
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0).frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            if width > 0 {
+                let g = Metrics.grid(width: width, size: sizeClass)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: g.count), alignment: .leading, spacing: 18) { content(g.width) }
+            }
+        }
     }
 }
 // Оценка Шикимори (Shiki). Оценку Anime 365 не показываем: это та же оценка MyAnimeList, только старее.
@@ -209,6 +229,7 @@ extension View {
 }
 
 struct PosterCard: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject var store: AnimeStore
     @EnvironmentObject var downloads: DownloadCenter
     @ObservedObject var uhd = UHD.shared
@@ -217,8 +238,9 @@ struct PosterCard: View {
     let item: AnimeItem
     var progress: Double? = nil
     var caption: String? = nil
-    var width: CGFloat = Metrics.poster.width
+    var width: CGFloat? = nil
     var body: some View {
+        let width = self.width ?? Metrics.poster(sizeClass).width
         let h = width * 1.5, mark = shiki.rate(item)?.mark
         VStack(alignment: .leading, spacing: 5) {
             ZStack(alignment: .bottom) {
@@ -277,6 +299,7 @@ struct ShelfRow<Content: View>: View {
 }
 // Полка, которая сама загружает свою подборку с сайта и держит её в памяти до перезапуска.
 struct RemoteShelf: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject var store: AnimeStore
     let shelf: Shelf
     var exclude: Int = 0
@@ -284,7 +307,7 @@ struct RemoteShelf: View {
         let items = (store.shelves[shelf] ?? []).filter { $0.id != exclude }
         Group {
             if store.shelves[shelf] == nil {
-                ShelfRow(title: shelf.title) { ForEach(0..<6, id: \.self) { _ in RoundedRectangle(cornerRadius: 12).fill(Night.surface).frame(width: Metrics.poster.width, height: Metrics.poster.height + 44) } }
+                ShelfRow(title: shelf.title) { ForEach(0..<6, id: \.self) { _ in RoundedRectangle(cornerRadius: 12).fill(Night.surface).frame(width: Metrics.poster(sizeClass).width, height: Metrics.poster(sizeClass).height + 44) } }
             } else if !items.isEmpty {
                 ShelfRow(title: shelf.title, more: .shelf(shelf)) { ForEach(items) { item in NavigationLink(value: Route.title(item)) { PosterCard(item: item) }.buttonStyle(.plain) } }
             }
@@ -329,10 +352,9 @@ struct PosterGrid: View {
     let items: [AnimeItem]
     var onLast: (() -> Void)? = nil
     var body: some View {
-        let g = Metrics.grid
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(g.width), spacing: 12, alignment: .top), count: g.count), alignment: .leading, spacing: 18) {
+        CardGrid { cardWidth in
             ForEach(items) { item in
-                NavigationLink(value: Route.title(item)) { PosterCard(item: item, width: g.width) }.buttonStyle(.plain)
+                NavigationLink(value: Route.title(item)) { PosterCard(item: item, width: cardWidth) }.buttonStyle(.plain)
                     .contextMenu { if let u = Shikimori.url(item) { Link(destination: u) { Label("Открыть на Шикимори", systemImage: "arrow.up.right") } } }
                     .onAppear { if item.id == items.last?.id { onLast?() } }
             }
@@ -416,6 +438,7 @@ struct Hero: View {
 // MARK: Поиск
 
 struct SearchView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject var store: AnimeStore
     @State var query = ""
     @State var genre: Genre?
@@ -500,7 +523,7 @@ struct SearchView: View {
             }
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
-    var placeholders: some View { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 12).fill(Night.surface).frame(width: Metrics.poster.width, height: Metrics.poster.width * 1.5).overlay(ProgressView()) } }
+    var placeholders: some View { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 12).fill(Night.surface).frame(width: Metrics.poster(sizeClass).width, height: Metrics.poster(sizeClass).width * 1.5).overlay(ProgressView()) } }
     func searchManga() async {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { manga = []; mangaBusy = false; return }
@@ -534,7 +557,7 @@ struct ShelfGridView: View {
     @State var busy = false
     @State var exhausted = false
     var body: some View {
-        ScrollView { PosterGrid(items: items) { Task { await more() } }.padding(.vertical, 12); if busy { ProgressView().padding() } }
+        ScrollView { VStack(alignment: .leading, spacing: 0) { PosterGrid(items: items) { Task { await more() } }.padding(.vertical, 12); if busy { ProgressView().frame(maxWidth: .infinity).padding() } } }
             .navigationTitle(shelf.title).toolbarTitleDisplayMode(.inline)
             .task { if items.isEmpty { items = store.shelves[shelf] ?? []; if items.isEmpty { await more() } } }
     }
@@ -909,6 +932,7 @@ struct TitleView: View {
     var body: some View { DetailView(item: item, autoResume: autoResume) { item = $0 }.id(item.id) }
 }
 struct DetailView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let item: AnimeItem
     var autoResume = false
     var switchSeason: (AnimeItem) -> Void = { _ in }
@@ -999,10 +1023,10 @@ struct DetailView: View {
             BlurredBackdrop(url: shown.posterSmall, radius: 24).frame(height: 330).frame(maxWidth: .infinity).opacity(0.6)
             LinearGradient(colors: [Night.bg.opacity(0.2), Night.bg.opacity(0.7), Night.bg], startPoint: .top, endPoint: .bottom)
             HStack(alignment: .bottom, spacing: 16) {
-                CachedPoster(url: shown.poster, fill: true).frame(width: Metrics.regular ? 170 : 124, height: Metrics.regular ? 255 : 186).clipShape(RoundedRectangle(cornerRadius: 14))
+                CachedPoster(url: shown.poster, fill: true).frame(width: Metrics.regular(sizeClass) ? 170 : 124, height: Metrics.regular(sizeClass) ? 255 : 186).clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke)).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(shown.title).font(.system(size: Metrics.regular ? 30 : 22, weight: .heavy)).foregroundStyle(Night.text).lineLimit(4).minimumScaleFactor(0.8)
+                    Text(shown.title).font(.system(size: Metrics.regular(sizeClass) ? 30 : 22, weight: .heavy)).foregroundStyle(Night.text).lineLimit(4).minimumScaleFactor(0.8)
                     HStack(spacing: 8) {
                         if let s = shiki.score(shown), s > 0 { ScoreBox(label: "Shikimori", value: s) }
                         if let v = imdb.value(shown.malId) { ScoreBox(label: "IMDb", value: v, digits: 1) }
