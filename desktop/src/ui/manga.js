@@ -138,7 +138,9 @@ function resumeChapter(d) {
 let saved = new Map();          // id → {details, chapters: {chId: [файлы]}, size}
 const queue = [], progress = new Map(), listeners = new Set();
 let pumping = false;
-const notify = () => listeners.forEach(fn => fn());
+// Прогресс приходит много раз в секунду, а каждый слушатель перерисовывает страницу: не чаще 4 раз в секунду.
+let notifyTimer = 0;
+const notify = () => { if (!notifyTimer) notifyTimer = setTimeout(() => { notifyTimer = 0; listeners.forEach(fn => fn()); }, 250); };
 const watch = (alive, fn) => { const f = () => { if (!alive()) return listeners.delete(f); fn(); }; listeners.add(f); };
 async function refreshSaved() { try { saved = new Map((await M().saved()).map(s => [mid(s.details.item), s])); } catch {} notify(); }
 const savedFiles = (m, ch) => saved.get(mid(m))?.chapters?.[chId(ch)] || null;
@@ -324,9 +326,9 @@ export function MangaTitle(r, alive, main) {
     const ordered = r.desc ? chs.slice().reverse() : chs;
     const chRow = c => {
       const k = dlKey(m, c), pr = progress.get(k), files = savedFiles(m, c), p = savedPage(m, c), cur = pos && pos.chapter === chId(c);
-      const mark = files ? `<span class="ep-dl ok" data-dl="${esc(chId(c))}" title="Скачано — нажмите, чтобы удалить">${ico.ok}</span>`
-        : pr ? `<span class="ep-dl run" data-dl="${esc(chId(c))}" title="Отменить">${pr.total ? `<b>${Math.floor(pr.done / pr.total * 100)}%</b>` : '<b>…</b>'}</span>`
-        : `<span class="ep-dl" data-dl="${esc(chId(c))}" title="Скачать">${ico.dl}</span>`;
+      const mark = files ? `<span class="ep-dl ok" data-mdl="${esc(chId(c))}" title="Скачано — нажмите, чтобы удалить">${ico.ok}</span>`
+        : pr ? `<span class="ep-dl run" data-mdl="${esc(chId(c))}" title="Отменить">${pr.total ? `<b>${Math.floor(pr.done / pr.total * 100)}%</b>` : '<b>…</b>'}</span>`
+        : `<span class="ep-dl" data-mdl="${esc(chId(c))}" title="Скачать">${ico.dl}</span>`;
       const sub = rs.has(chId(c)) ? 'Прочитано' : cur ? `Читаете · стр. ${pos.page + 1} из ${pos.count}` : p ? `стр. ${p + 1}` : '';
       return `<button class="ep ${rs.has(chId(c)) ? 'done' : ''} ${cur ? 'current' : ''}" data-ch="${esc(chId(c))}"><span class="n">${rs.has(chId(c)) ? '✓' : esc(c.number || '•')}</span><span style="min-width:0"><div class="et">${esc(chapterTitle(c))}</div><div class="ed">${esc(sub)}</div></span>${mark}</button>`;
     };
@@ -350,10 +352,10 @@ export function MangaTitle(r, alive, main) {
     if (!d) return;
     if (e.target.closest('#order')) { r.desc = !r.desc; S.set('m-desc', r.desc); draw(); return; }
     if (e.target.closest('#dl-all')) { downloadDialog(d); return; }
-    const dl = e.target.closest('[data-dl]');
+    const dl = e.target.closest('[data-mdl]');
     if (dl) {
       e.stopPropagation();
-      const ch = d.chapters.find(c => chId(c) === dl.dataset.dl); if (!ch) return;
+      const ch = d.chapters.find(c => chId(c) === dl.dataset.mdl); if (!ch) return;
       if (savedFiles(m, ch)) { M().remove(mid(m), chId(ch)).then(refreshSaved); toast('Скачанная глава удалена'); }
       else if (progress.has(dlKey(m, ch))) cancel(m, ch);
       else if (offline) toast('Нет сети');

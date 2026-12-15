@@ -30,12 +30,13 @@ pub struct Manga {
     writes: AtomicU64,
     cancelled: Mutex<HashSet<String>>,
     root: PathBuf,
+    refreshing: tokio::sync::Mutex<()>,
 }
 
 impl Manga {
     pub fn new(dir: &Path) -> Self {
         let lib = fs::read(dir.join("mangalib.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-        let m = Manga { lib: Mutex::new(lib), comx_ready: tokio::sync::Mutex::new(false), seq: AtomicU64::new(1), writes: AtomicU64::new(0), cancelled: Mutex::new(HashSet::new()), root: dir.to_path_buf() };
+        let m = Manga { lib: Mutex::new(lib), comx_ready: tokio::sync::Mutex::new(false), seq: AtomicU64::new(1), writes: AtomicU64::new(0), cancelled: Mutex::new(HashSet::new()), root: dir.to_path_buf(), refreshing: tokio::sync::Mutex::new(()) };
         let cache = m.cache_dir();
         std::thread::spawn(move || trim(&cache));
         m
@@ -89,6 +90,8 @@ fn keep(m: &Manga, j: &Value) -> bool {
 
 // Обновление входа; если токен уже обновил другой запрос — просто повторяем.
 async fn refresh(y: &Yoru, m: &Manga, used: &str) -> bool {
+    // По одному: пока ждали, вход мог обновить параллельный запрос.
+    let _one = m.refreshing.lock().await;
     if m.access() != used { return true; }
     let r = m.lib.lock().unwrap()["refresh"].as_str().unwrap_or("").to_string();
     if r.is_empty() {
@@ -305,7 +308,13 @@ pub async fn comx_logout(app: AppHandle, m: State<'_, Manga>) -> Result<bool, St
 
 // ───────────── Картинки ─────────────
 fn manga_host(u: &url::Url) -> bool {
-    u.scheme() == "https" && u.host_str().is_some_and(|h| ["cdnlibs", "com-x", "mangalib", "imglib", "cdnrulib", "lib.social"].iter().any(|k| h.contains(k)))
+    // Сверяем имя самого домена (второй уровень), а не подстроку: cdnlibs.evil.com не пройдёт.
+    u.scheme() == "https" && u.host_str().is_some_and(|h| {
+        let h = h.trim_end_matches('.').to_ascii_lowercase();
+        if h == "lib.social" || h.ends_with(".lib.social") { return true; }
+        let sld = h.rsplit('.').nth(1).unwrap_or("");
+        ["cdnlibs", "com-x", "mangalib", "imglib", "cdnrulib"].iter().any(|k| sld.starts_with(k))
+    })
 }
 fn referer(u: &url::Url) -> &'static str { if u.host_str().is_some_and(|h| h.contains("com-x")) { COMX } else { "https://mangalib.me/" } }
 fn kind(b: &[u8]) -> &'static str {
@@ -435,9 +444,15 @@ pub async fn manga_save(app: AppHandle, y: State<'_, Yoru>, m: State<'_, Manga>,
 pub fn manga_cancel(m: State<'_, Manga>, id: String, chapter: String) { m.cancelled.lock().unwrap().insert(format!("{id}|{chapter}")); }
 
 // Скачанные тайтлы, новые первыми: страница тайтла, какие главы готовы и сколько места занято.
+// Обход папок и удаление — в фоновом потоке: синхронная команда Tauri держит окно.
 #[tauri::command]
-pub fn manga_saved(m: State<'_, Manga>) -> Vec<Value> {
-    let Ok(rd) = fs::read_dir(m.saved_dir()) else { return vec![] };
+pub async fn manga_saved(m: State<'_, Manga>) -> Result<Vec<Value>, ()> {
+    let dir = m.saved_dir();
+    Ok(tauri::async_runtime::spawn_blocking(move || saved_list(dir)).await.unwrap_or_default())
+}
+
+fn saved_list(root: PathBuf) -> Vec<Value> {
+    let Ok(rd) = fs::read_dir(root) else { return vec![] };
     let mut dirs: Vec<(SystemTime, PathBuf)> = rd.flatten().filter(|e| e.path().is_dir()).map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), e.path())).collect();
     dirs.sort_by(|a, b| b.0.cmp(&a.0));
     let mut out = vec![];
@@ -457,14 +472,15 @@ pub fn manga_saved(m: State<'_, Manga>) -> Vec<Value> {
 }
 
 #[tauri::command]
-pub fn manga_delete(m: State<'_, Manga>, id: String, chapter: Option<String>) {
+pub async fn manga_delete(m: State<'_, Manga>, id: String, chapter: Option<String>) -> Result<(), ()> {
     let d = title_dir(&m, &id);
-    match chapter {
+    let _ = tauri::async_runtime::spawn_blocking(move || match chapter {
         Some(c) => {
             let _ = fs::remove_dir_all(d.join(hash(&c, 20)));
             let left = fs::read_dir(&d).map(|r| r.flatten().any(|e| e.path().is_dir())).unwrap_or(false);
             if !left { let _ = fs::remove_dir_all(&d); }
         }
         None => { let _ = fs::remove_dir_all(&d); }
-    }
+    }).await;
+    Ok(())
 }

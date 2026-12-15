@@ -231,7 +231,7 @@ extension View {
 struct PosterCard: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject var store: AnimeStore
-    @EnvironmentObject var downloads: DownloadCenter
+    @ObservedObject private var downloaded = DownloadedSeries.shared
     @ObservedObject var uhd = UHD.shared
     @ObservedObject var shiki = ShikiAccount.shared
     @ObservedObject var scores = Shikimori.shared
@@ -257,7 +257,7 @@ struct PosterCard: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 4) {
                     if uhd.has(item) { UHDBadge() }
-                    if downloads.items.contains(where: { $0.seriesId == item.id && $0.state == .done }) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundStyle(.white, Night.bg.opacity(0.7)) }
+                    if downloaded.ids.contains(item.id) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundStyle(.white, Night.bg.opacity(0.7)) }
                 }.padding(6)
             }
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Night.stroke))

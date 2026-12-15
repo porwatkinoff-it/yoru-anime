@@ -290,7 +290,8 @@ class Player {
   listen() {
     const v = this.v, el = this.el;
     v.addEventListener('waiting', () => this.busy(true));
-    v.addEventListener('seeking', () => this.busy(true));
+    v.addEventListener('seeking', () => { this.busy(true); this.stopCountdown(); });
+    v.addEventListener('play', () => this.stopCountdown());
     v.addEventListener('playing', () => this.busy(false));
     // На паузе ждать нечего, как только кадр готов.
     v.addEventListener('canplay', () => { if (v.paused) this.busy(false); });
@@ -344,7 +345,7 @@ class Player {
         e: () => { const b = el.querySelector('[data-a=eps]'); if (b) { this.poke(); this.episodesMenu(b); } },
         // OK на пульте: пауза, если фокус не на кнопке плеера (иначе Enter нажал бы карточку под плеером).
         Enter: () => { const f = document.activeElement; if (f && el.contains(f) && f !== el) f.click(); else this.toggle(); },
-        Escape: () => { if (this.menu) this.closeMenu(); else if (this.fs) this.fullscreen(false); else if (this.inPip) this.pip(false); else this.close(false); }
+        Escape: () => { if (this.menu) this.closeMenu(); else if (this.stopCountdown()) this.poke(); else if (this.fs) this.fullscreen(false); else if (this.inPip) this.pip(false); else this.close(false); }
       }[k];
       if (handled) { e.preventDefault(); e.stopPropagation(); handled(); this.poke(); }
     };
@@ -437,6 +438,14 @@ class Player {
     this.countdown = setInterval(() => { left--; if (left <= 0) this.close(true); else paint(); }, 1000);
     paint(); pill.classList.add('show');
     this.idle = false; this.el.classList.remove('idle');
+  }
+
+  // Перемотка, запуск или Esc во время отсчёта — зритель остаётся на этой серии.
+  stopCountdown() {
+    if (this.countdown == null) return false;
+    clearInterval(this.countdown); this.countdown = null; this.dismissedNext = true;
+    this.ui.pill.classList.remove('show');
+    return true;
   }
 
   // ---------- Меню ----------

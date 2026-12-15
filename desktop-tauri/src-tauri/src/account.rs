@@ -53,6 +53,44 @@ impl LoginCode {
 
 fn now_ms() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0) }
 fn now_s() -> i64 { now_ms() / 1000 }
+fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
+fn sha_hex(s: &str) -> String { hex(ring::digest::digest(&ring::digest::SHA256, s.as_bytes()).as_ref()) }
+fn hmac_hex(key: &str, msg: &[u8]) -> String { hex(hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes()), msg).as_ref()) }
+
+// В домашней сети запросы идут по http: токен там не отправляем, а подписываем запрос ключом
+// sha256(токена) — его знает только сервер. Ответ сервер подписывает тем же ключом (X-Yoru-Proof).
+struct LanSign { key: String, sign: String }
+fn lan_sign(token: &str, path: &str, body: &[u8]) -> (LanSign, [(&'static str, String); 3]) {
+    let key = sha_hex(token);
+    let ts = now_ms().to_string();
+    let mut msg = format!("{ts}\n{path}\n").into_bytes();
+    msg.extend_from_slice(body);
+    let sign = hmac_hex(&key, &msg);
+    let headers = [("X-Yoru-Device", sha_hex(&key)), ("X-Yoru-Time", ts), ("X-Yoru-Sign", sign.clone())];
+    (LanSign { key, sign }, headers)
+}
+#[cfg(test)]
+mod lan_tests {
+    // Те же вычисления, что у сервера (server/yoru_sync.py): подпись запроса и ответа.
+    #[test]
+    fn sign_and_proof() {
+        let (sg, h) = super::lan_sign("tok", "/v1/sync", b"{}");
+        assert_eq!(sg.key, super::sha_hex("tok"));
+        assert_eq!(h[0].1, super::sha_hex(&sg.key));
+        let mut msg = format!("{}\n200\n", sg.sign).into_bytes();
+        msg.extend_from_slice(b"{\"ok\":true}");
+        let proof = super::hmac_hex(&sg.key, &msg);
+        assert!(super::lan_proof_ok(&sg, 200, b"{\"ok\":true}", &proof));
+        assert!(!super::lan_proof_ok(&sg, 200, b"{\"ok\":false}", &proof));
+        assert!(!super::lan_proof_ok(&sg, 401, b"{\"ok\":true}", &proof));
+    }
+}
+fn lan_proof_ok(s: &LanSign, code: u16, body: &[u8], proof: &str) -> bool {
+    let mut msg = format!("{}\n{code}\n", s.sign).into_bytes();
+    msg.extend_from_slice(body);
+    let want = hmac_hex(&s.key, &msg);
+    want.len() == proof.len() && want.bytes().zip(proof.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
 fn s(v: &Value) -> String { v.as_str().unwrap_or("").to_string() }
 
 // ───────────── Шифрование ─────────────
@@ -131,14 +169,31 @@ impl Account {
         let mut i = 0;
         while i < bases.len() {
             let base = bases[i].clone();
-            let mut req = self.http.post(format!("{base}{path}")).json(&body)
+            let lan = base != main && base.starts_with("http://");
+            let raw = serde_json::to_vec(&body).unwrap_or_default();
+            let mut req = self.http.post(format!("{base}{path}")).header("Content-Type", "application/json").body(raw.clone())
                 .timeout(Duration::from_secs(if base == main { 25 } else { 8 }));
-            if auth { req = req.bearer_auth(&token); }
+            let mut signed = None;
+            if auth && lan {
+                let (sg, headers) = lan_sign(&token, path, &raw);
+                for (k, v) in headers { req = req.header(k, v); }
+                signed = Some(sg);
+            } else if auth { req = req.bearer_auth(&token); }
             match req.send().await {
                 Ok(res) => {
                     let code = res.status().as_u16();
-                    if def { let via = base != main; self.edit(|m| { m.insert("viaLan".into(), via.into()); }); }
-                    let j: Value = res.json().await.unwrap_or_else(|_| json!({}));
+                    let proof = res.headers().get("X-Yoru-Proof").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+                    let bytes = res.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+                    // Ответ без верной подписи — не наш сервер (или старый): считаем адрес недоступным.
+                    if let Some(sg) = &signed {
+                        if !lan_proof_ok(sg, code, &bytes, &proof) { i += 1; continue; }
+                    }
+                    if def { let via = base != main; if self.st.lock().unwrap()["viaLan"].as_bool() != Some(via) { self.edit(|m| { m.insert("viaLan".into(), via.into()); }); } }
+                    let j: Value = match serde_json::from_slice(&bytes) {
+                        Ok(j) => j,
+                        Err(_) if code == 200 => return Err("Сервер Yoru ответил непонятно. Проверьте интернет.".into()),
+                        Err(_) => json!({}),
+                    };
                     let err = j["error"].as_str().map(str::to_string);
                     if code == 401 && auth {
                         self.signed_out();

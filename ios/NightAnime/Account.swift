@@ -98,11 +98,23 @@ struct YoruLoginCode {
             guard let url = URL(string: base + path) else { continue }
             var r = URLRequest(url: url, timeoutInterval: base == main ? 25 : 6); r.httpMethod = "POST"
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            if auth { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+            // В домашней сети (http) токен не отправляем: запрос подписан ключом sha256(токена),
+            // а ответ сервер подписывает тем же ключом (server/yoru_sync.py, signed_device).
+            var signed: LanSign?
+            if auth && base != main && base.hasPrefix("http://") {
+                let s = LanSign(token: token, path: path, body: payload)
+                for (k, v) in s.headers { r.setValue(v, forHTTPHeaderField: k) }
+                signed = s
+            } else if auth { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
             r.httpBody = payload
             if let ok = try? await URLSession.shared.data(for: r) {
+                // Ответ без верной подписи — не наш сервер: считаем адрес недоступным.
+                if let s = signed {
+                    let http = ok.1 as? HTTPURLResponse
+                    guard s.proofOK(code: http?.statusCode ?? 0, body: ok.0, proof: http?.value(forHTTPHeaderField: "X-Yoru-Proof")) else { continue }
+                }
                 result = ok
-                if main == Self.defaultServer { d.set(base != main, forKey: "yoru-via-lan") }
+                if main == Self.defaultServer, d.bool(forKey: "yoru-via-lan") != (base != main) { d.set(base != main, forKey: "yoru-via-lan") }
                 break
             }
             // Адрес приставки в сети неизвестен или сменился — ищем её заново один раз.
@@ -113,7 +125,9 @@ struct YoruLoginCode {
         }
         guard let (data, response) = result else { throw APIError(message: "Сервер Yoru недоступен. Проверьте интернет.") }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if parsed == nil && code == 200 { throw APIError(message: "Сервер Yoru ответил непонятно. Проверьте интернет.") }
+        let j = parsed ?? [:]
         if code == 401 && auth { signedOut(); throw APIError(message: j["error"] as? String ?? "Вход в аккаунт Yoru завершён. Войдите снова.") }
         guard code == 200 else { throw APIError(message: j["error"] as? String ?? "Сервер Yoru ответил ошибкой (\(code))") }
         return j
@@ -741,5 +755,26 @@ struct YoruAccountView: View {
 extension View {
     func card() -> some View {
         frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Night.panel, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Night.stroke))
+    }
+}
+
+// Подпись запросов в домашней сети: те же вычисления, что у сервера и других версий приложения.
+struct LanSign {
+    let key: String, sign: String, headers: [(String, String)]
+    init(token: String, path: String, body: Data) {
+        let key = Self.hex(Data(SHA256.hash(data: Data(token.utf8))))
+        let ts = String(Int64(Date().timeIntervalSince1970 * 1000))
+        let sign = Self.hmac(key, Data("\(ts)\n\(path)\n".utf8) + body)
+        self.key = key; self.sign = sign
+        headers = [("X-Yoru-Device", Self.hex(Data(SHA256.hash(data: Data(key.utf8))))), ("X-Yoru-Time", ts), ("X-Yoru-Sign", sign)]
+    }
+    func proofOK(code: Int, body: Data, proof: String?) -> Bool {
+        guard let proof else { return false }
+        let want = Self.hmac(key, Data("\(sign)\n\(code)\n".utf8) + body)
+        return want.count == proof.count && zip(want.utf8, proof.utf8).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
+    }
+    static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
+    static func hmac(_ key: String, _ msg: Data) -> String {
+        hex(Data(HMAC<SHA256>.authenticationCode(for: msg, using: SymmetricKey(data: Data(key.utf8)))))
     }
 }

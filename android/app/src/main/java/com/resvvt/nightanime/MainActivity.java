@@ -51,12 +51,14 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle b){
   super.onCreate(b);shownWidthDp=getResources().getConfiguration().screenWidthDp;
   tv=getPackageManager().hasSystemFeature("android.software.leanback");
-  Shikimori.listener=this::shikiChanged;
+  Shikimori.listener=shikiListener;
   // Отладка: телефонная раскладка на приставке (проверка загрузок без телефона под рукой).
-  if(getIntent().getBooleanExtra("development_phone_layout",false))tv=false;
-  if(getIntent().getBooleanExtra("development_tv_layout",false))tv=true;
-  Downloads.testUrl=getIntent().getStringExtra("development_download_url");
-  if(getIntent().getBooleanExtra("development_no_tv_sync",false))Sync.off=true;
+  // Отладочные параметры работают только в debug-сборке: Activity открыта для других приложений.
+  boolean dev=BuildConfig.DEBUG;
+  if(dev&&getIntent().getBooleanExtra("development_phone_layout",false))tv=false;
+  if(dev&&getIntent().getBooleanExtra("development_tv_layout",false))tv=true;
+  Downloads.testUrl=dev?getIntent().getStringExtra("development_download_url"):null;
+  if(dev&&getIntent().getBooleanExtra("development_no_tv_sync",false))Sync.off=true;
   if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("development_shiki_demo",false))Shikimori.demo=true;
   getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -72,8 +74,8 @@ public class MainActivity extends Activity {
    runOnUiThread(()->{DownloadService.ensure(this);showTab(3);});}catch(Exception e){runOnUiThread(()->alert(e.getMessage()));}});}
   FontCache.warm(this);
   io.execute(()->{State.checkNewEpisodes(this,3600*1000L);runOnUiThread(this::refreshIfHome);});
-  if(getIntent().getBooleanExtra("development_test_subscriber",false))replaySubscriber();
-  if(getIntent().hasExtra("development_test_video")){Intent test=new Intent(this,PlayerActivity.class);test.putStringArrayListExtra("urls",new ArrayList<>(Arrays.asList(getIntent().getStringExtra("development_test_video"))));test.putStringArrayListExtra("labels",new ArrayList<>(Arrays.asList("Тест ASS")));test.putExtra("subtitles",getIntent().getStringExtra("development_test_subtitles"));test.putExtra("title","Проверка русских ASS-субтитров");test.putExtra("key","subtitle-test-"+System.nanoTime());test.putExtra("hasNext",true);startActivity(test);}
+  if(dev&&getIntent().getBooleanExtra("development_test_subscriber",false))replaySubscriber();
+  if(dev&&getIntent().hasExtra("development_test_video")){Intent test=new Intent(this,PlayerActivity.class);test.putStringArrayListExtra("urls",new ArrayList<>(Arrays.asList(getIntent().getStringExtra("development_test_video"))));test.putStringArrayListExtra("labels",new ArrayList<>(Arrays.asList("Тест ASS")));test.putExtra("subtitles",getIntent().getStringExtra("development_test_subtitles"));test.putExtra("title","Проверка русских ASS-субтитров");test.putExtra("key","subtitle-test-"+System.nanoTime());test.putExtra("hasNext",true);startActivity(test);}
  }
 
  // ───────────── Оформление ─────────────
@@ -407,8 +409,8 @@ public class MainActivity extends Activity {
   ArrayList<JSONObject> cont=new ArrayList<>();
   for(int i=0;i<history.length()&&cont.size()<15;i++){JSONObject o=history.optJSONObject(i);if(o!=null&&State.episodes(this).getInt("last-"+o.optInt("id"),0)!=0&&!State.finished(this,o.optInt("id")))cont.add(o);}
   // Для аниме, страницу которого на этом устройстве ещё не открывали, список серий подгружается в фоне.
-  ArrayList<Integer> unknown=new ArrayList<>();for(int i=0;i<history.length()&&unknown.size()<20;i++){JSONObject o=history.optJSONObject(i);int sid=o==null?0:o.optInt("id");if(sid!=0&&State.episodes(this).getInt("last-"+sid,0)!=0&&!State.knows(this,sid))unknown.add(sid);}
-  if(!unknown.isEmpty())io.execute(()->{boolean changed=false;for(int sid:unknown){try{boolean was=State.finished(this,sid);JSONObject d=(JSONObject)Api.get(this,"series/"+sid,Api.params(),false);JSONArray eps=d.optJSONArray("episodes");ArrayList<JSONObject> es=new ArrayList<>();if(eps!=null)for(int i=0;i<eps.length();i++)es.add(eps.getJSONObject(i));State.rememberEpisodes(this,sid,es);changed|=was!=State.finished(this,sid);}catch(Exception ignored){}}if(changed)runOnUiThread(this::refreshIfHome);});
+  ArrayList<Integer> unknown=new ArrayList<>();for(int i=0;i<history.length()&&unknown.size()<20;i++){JSONObject o=history.optJSONObject(i);int sid=o==null?0:o.optInt("id");if(sid!=0&&State.episodes(this).getInt("last-"+sid,0)!=0&&!State.knows(this,sid)&&System.currentTimeMillis()-unknownTried.getOrDefault(sid,0L)>3600000)unknown.add(sid);}
+  if(!unknown.isEmpty())io.execute(()->{boolean changed=false;for(int sid:unknown){try{boolean was=State.finished(this,sid);JSONObject d=(JSONObject)Api.get(this,"series/"+sid,Api.params(),false);JSONArray eps=d.optJSONArray("episodes");ArrayList<JSONObject> es=new ArrayList<>();if(eps!=null)for(int i=0;i<eps.length();i++)es.add(eps.getJSONObject(i));State.rememberEpisodes(this,sid,es);changed|=was!=State.finished(this,sid);}catch(Exception e){unknownTried.put(sid,System.currentTimeMillis());}}if(changed)runOnUiThread(this::refreshIfHome);});
   if(!cont.isEmpty()){LinearLayout items=shelf(body,"Продолжить просмотр",null);for(JSONObject o:cont){int last=State.episodes(this).getInt("last-"+o.optInt("id"),0);addCard(items,card(o,posterWidth(),State.fraction(this,last),lastEpisodeTitle(o),false));}}
   JSONArray fav=State.list(this,"favorites");
   ArrayList<JSONObject> fresh=new ArrayList<>();for(int i=0;i<fav.length();i++){JSONObject o=fav.optJSONObject(i);if(o!=null&&State.hasNew(this,o.optInt("id")))fresh.add(o);}
@@ -794,8 +796,8 @@ public class MainActivity extends Activity {
     TextView change=chip("Сменить",false,()->startEpisode(item,e,false,true,status));trRow.addView(change,new LinearLayout.LayoutParams(-2,dp(tv?40:36)));}}
   progress.removeAllViews();float f=State.fraction(this,e.optInt("id"));
   if(f>0&&f<1){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(3));lp.setMargins(dp(30),dp(6),dp(30),0);progress.addView(progressLine(f),lp);}
-  if(all!=null){int n=0;for(JSONObject x:episodes)if(Downloads.item(this,x.optInt("id"))!=null)n++;all.setText(n>0?"✓  Скачано "+n:"↓  Скачать все");
-   all.setOnClickListener(v->{for(JSONObject x:episodes)if(Downloads.item(this,x.optInt("id"))==null){translations(item,x,false,true,true,status);return;}status.setText("Все серии уже скачаны — они во вкладке «Загрузки»");});}
+  if(all!=null){Set<Integer> have=Downloads.ids(this);int n=0;for(JSONObject x:episodes)if(have.contains(x.optInt("id")))n++;all.setText(n>0?"✓  Скачано "+n:"↓  Скачать все");
+   all.setOnClickListener(v->{Set<Integer> now=Downloads.ids(this);for(JSONObject x:episodes)if(!now.contains(x.optInt("id"))){translations(item,x,false,true,true,status);return;}status.setText("Все серии уже скачаны — они во вкладке «Загрузки»");});}
  }
  LinearLayout trRow;
  final Map<Integer,TextView> downloadButtons=new HashMap<>();
@@ -813,6 +815,7 @@ public class MainActivity extends Activity {
   java.text.SimpleDateFormat parse=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US),show=new java.text.SimpleDateFormat("d MMM yyyy",Locale.forLanguageTag("ru"));
   View focus=null;
   Set<Integer> regular=new HashSet<>(State.regular(episodes));boolean extras=false;
+  Set<Integer> onDevice=tv?Collections.emptySet():Downloads.doneIds(this);
   for(JSONObject e:episodes){
    // В «Серии · N» считаются только серии; трейлеры и спецвыпуски — отдельным блоком ниже.
    if(!extras&&!regular.isEmpty()&&!regular.contains(e.optInt("id"))){extras=true;TextView h=bold("Трейлеры и спецвыпуски",17,TEXT);h.setPadding(side(),dp(14),side(),dp(8));list.addView(h);}
@@ -823,7 +826,7 @@ public class MainActivity extends Activity {
    LinearLayout col=column();col.setPadding(dp(12),0,dp(8),0);
    col.addView(bold(e.optString("episodeFull"),15,done&&!cur?MUTED:TEXT));
    String date="";try{date=show.format(parse.parse(e.optString("firstUploadedDateTime")));}catch(Exception ignored){}
-   ArrayList<String> parts=new ArrayList<>();if(cur)parts.add("Продолжить");else if(done)parts.add("Просмотрено");if(!date.isEmpty())parts.add(date);if(!tv&&Downloads.done(this,id))parts.add("на устройстве");
+   ArrayList<String> parts=new ArrayList<>();if(cur)parts.add("Продолжить");else if(done)parts.add("Просмотрено");if(!date.isEmpty())parts.add(date);if(onDevice.contains(id))parts.add("на устройстве");
    LinearLayout metaRow=row();metaRow.setGravity(Gravity.CENTER_VERTICAL);
    TextView tag=bold("",11,0xffffc46b);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);metaRow.addView(tag,tlp);
    TextView rating=bold("",12,MUTED);LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-2,-2);rlp.rightMargin=dp(8);metaRow.addView(rating,rlp);
@@ -848,13 +851,13 @@ public class MainActivity extends Activity {
  }
  // true — какая-то из показанных серий ещё качается или ждёт в очереди.
  boolean updateDownloadButtons(LinearLayout list){
-  if(downloadButtons.isEmpty())return false;JSONArray all=Downloads.items(this);long[] ids=new long[all.length()];Map<Integer,Long> dm=new HashMap<>();
-  for(int i=0;i<all.length();i++){ids[i]=all.optJSONObject(i).optLong("dm");dm.put(all.optJSONObject(i).optInt("id"),ids[i]);}
+  if(downloadButtons.isEmpty())return false;JSONArray all=Downloads.items(this);long[] ids=new long[all.length()];Map<Integer,Long> dm=new HashMap<>();Map<Integer,JSONObject> rec=new HashMap<>();
+  for(int i=0;i<all.length();i++){ids[i]=all.optJSONObject(i).optLong("dm");dm.put(all.optJSONObject(i).optInt("id"),ids[i]);rec.put(all.optJSONObject(i).optInt("id"),all.optJSONObject(i));}
   Map<Long,Downloads.Status> st=ids.length==0?new HashMap<>():Downloads.statuses(this,ids);boolean busy=false;
   for(Map.Entry<Integer,TextView> e:downloadButtons.entrySet()){
    Long id=dm.get(e.getKey());TextView b=e.getValue();
    if(id==null){changeText(b,"↓");b.setTextColor(TEXT);b.setContentDescription("Скачать");continue;}
-   Downloads.Status s=st.get(id);if(s==null){s=Downloads.status(this,Downloads.item(this,e.getKey()));}
+   Downloads.Status s=st.get(id);if(s==null)s=Downloads.fileStatus(this,rec.get(e.getKey()));
    if(s.state==Downloads.DONE){changeText(b,"✓");b.setTextColor(PROGRESS);b.setContentDescription("Скачано, нажмите чтобы удалить");}
    else if(s.state==Downloads.FAILED){changeText(b,"↻");b.setTextColor(DANGER);b.setContentDescription("Ошибка загрузки, повторить");}
    else{busy=true;b.setTextSize(12);changeText(b,s.total>0?(int)(s.progress()*100)+"%":"…");b.setTextColor(PROGRESS);b.setContentDescription("Загрузка");continue;}
@@ -1047,7 +1050,7 @@ public class MainActivity extends Activity {
    JSONArray items=Downloads.items(this);long[] ids=new long[items.length()];for(int i=0;i<ids.length;i++)ids[i]=items.optJSONObject(i).optLong("dm");
    Map<Long,Downloads.Status> st=ids.length==0?new HashMap<>():Downloads.statuses(this,ids);
    for(int i=0;i<items.length();i++){JSONObject o=items.optJSONObject(i);TextView cap=captions.get(o.optInt("id"));if(cap==null)continue;
-    Downloads.Status s=st.get(o.optLong("dm"));if(s==null)s=Downloads.status(this,o);TextView icon=(TextView)cap.getTag();
+    Downloads.Status s=st.get(o.optLong("dm"));if(s==null)s=Downloads.fileStatus(this,o);TextView icon=(TextView)cap.getTag();
     String tr=trLabel(o.optJSONObject("translation"));
     if(s.state==Downloads.DONE){changeText(cap,Downloads.label(o.optInt("height"))+" · "+Downloads.size(s.total)+" · "+tr);cap.setTextColor(MUTED);changeText(icon,"▶");icon.setTextSize(15);icon.setTextColor(TEXT);}
     else if(s.state==Downloads.FAILED){changeText(cap,(s.error==null?"Ошибка":s.error)+" · нажмите, чтобы повторить");cap.setTextColor(DANGER);changeText(icon,"↻");icon.setTextSize(15);icon.setTextColor(DANGER);}
@@ -1168,7 +1171,7 @@ public class MainActivity extends Activity {
  // «Продолжить» с главного экрана Night TV: открыть последнее аниме и сразу включить ту же серию.
  void continueWatching(){try{SharedPreferences lp=State.lastPlay(this);if(!lp.contains("item"))return;JSONObject item=new JSONObject(lp.getString("item","{}")),ep=new JSONObject(lp.getString("episode","{}"));autoPlay=ep.optInt("id");if(tab!=0)showTab(0);openDetail(item,false);}catch(Exception ignored){}}
 
- @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(intent.hasExtra("development_test_video")||intent.getBooleanExtra("development_test_subscriber",false))recreate();else if(intent.getBooleanExtra("continue",false))continueWatching();else if(intent.getBooleanExtra("downloads",false))showTab(3);}
+ @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(BuildConfig.DEBUG&&(intent.hasExtra("development_test_video")||intent.getBooleanExtra("development_test_subscriber",false)))recreate();else if(intent.getBooleanExtra("continue",false))continueWatching();else if(intent.getBooleanExtra("downloads",false))showTab(3);}
  // Складной телефон сложили или раскрыли, окно повернули или изменили: экран не пересоздаётся (история переходов
  // и место в списке остаются), а текущая страница перерисовывается под новую ширину — колонки и размеры постеров.
  // Меняется только высота (например, окно потянули вниз) — раскладка та же, страницу не трогаем.
@@ -1178,7 +1181,7 @@ public class MainActivity extends Activity {
   if(tv||c.screenWidthDp==shownWidthDp)return;
   shownWidthDp=c.screenWidthDp;refresh();
  }
- @Override protected void onResume(){super.onResume();active=true;if(ticker!=null){handler.removeCallbacks(ticker);handler.post(ticker);}if(Updater.due(this))checkUpdates(false);if(pendingUpdate!=null&&Updater.canInstall(this)){Updater.Release r=pendingUpdate;pendingUpdate=null;startUpdate(r);}if(!tv){Sync.run(this,()->{if(current==null)refresh();});io.execute(()->DownloadService.ensure(this));}Yoru.listener=()->{if(active&&current==null)refresh();};Yoru.syncLater(this);}
+ @Override protected void onResume(){super.onResume();active=true;if(ticker!=null){handler.removeCallbacks(ticker);handler.post(ticker);}if(Updater.due(this))checkUpdates(false);if(pendingUpdate!=null&&Updater.canInstall(this)){Updater.Release r=pendingUpdate;pendingUpdate=null;startUpdate(r);}if(!tv){Sync.run(this,()->{if(current==null)refresh();});io.execute(()->DownloadService.ensure(this));}Yoru.listener=yoruListener;Yoru.syncLater(this);}
  @Override protected void onPause(){super.onPause();active=false;Yoru.syncLater(this);if(ticker!=null)handler.removeCallbacks(ticker);if(!stack.isEmpty()&&scroll!=null)stack.get(stack.size()-1).scrollY=scroll.getScrollY();}
  @Override protected void onActivityResult(int req,int res,Intent data){
   super.onActivityResult(req,res,data);if(req!=7||data==null)return;
@@ -1202,5 +1205,12 @@ public class MainActivity extends Activity {
  }
  @Override public boolean dispatchKeyEvent(KeyEvent e){if(manga!=null&&manga.key(e))return true;return super.dispatchKeyEvent(e);}
  @Override public void onBackPressed(){if(manga!=null&&manga.back())return;back();}
- @Override protected void onDestroy(){stopTicker();io.shutdownNow();super.onDestroy();}
+ // Статические ссылки на этот экран снимаем при закрытии: иначе старая Activity с деревом view,
+ // кэшем постеров и WebView Com-X остаётся в памяти (на ТВ с 1–2 ГБ это вылеты).
+ // Неудачная подгрузка серий не повторяется при каждой перерисовке главной — не чаще раза в час.
+ static final Map<Integer,Long> unknownTried=new java.util.concurrent.ConcurrentHashMap<>();
+ final Runnable shikiListener=this::shikiChanged,yoruListener=()->{if(active&&current==null)refresh();};
+ @Override protected void onDestroy(){stopTicker();io.shutdownNow();
+  if(Shikimori.listener==shikiListener)Shikimori.listener=null;if(Yoru.listener==yoruListener)Yoru.listener=null;Manga.Comx.detach(this);
+  super.onDestroy();}
 }

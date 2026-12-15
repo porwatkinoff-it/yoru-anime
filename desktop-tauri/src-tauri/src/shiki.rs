@@ -25,13 +25,15 @@ const AGENT: &str = "Yoru/2.3 (Linux)";
 pub struct Shiki {
     file: PathBuf,
     data: Mutex<Value>, // {app: {id, secret}, oauth: {access_token, refresh_token, expires_at}, user: {id, nickname}}
+    // Refresh-токены Шикимори одноразовые: обновляем по одному, иначе второй запрос разлогинит.
+    refreshing: tokio::sync::Mutex<()>,
 }
 
 impl Shiki {
     pub fn new(dir: &Path) -> Self {
         let file = dir.join("shikimori.json");
         let data = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
-        Shiki { file, data: Mutex::new(data) }
+        Shiki { file, data: Mutex::new(data), refreshing: tokio::sync::Mutex::new(()) }
     }
     // Меняет данные и сразу пишет файл; блокировка не переживает await.
     fn update(&self, f: impl FnOnce(&mut Value)) {
@@ -120,8 +122,10 @@ async fn token(y: &Yoru, s: &Shiki, form: &[(&str, &str)]) -> Result<(), String>
         let refresh = form.iter().any(|(k, v)| *k == "grant_type" && *v == "refresh_token");
         if refresh && (code == 400 || code == 401) {
             // Токены Шикимори одноразовые: если их уже обновило другое устройство, свежие лежат в аккаунте Yoru.
-            let old = s.get("oauth", "refresh_token");
-            if crate::account::recover("shikimori").await && s.get("oauth", "refresh_token") != old { return Ok(()); }
+            let used = form.iter().find(|(k, _)| *k == "refresh_token").map(|(_, v)| v.to_string()).unwrap_or_default();
+            if s.get("oauth", "refresh_token") != used { return Ok(()); } // уже обновил другой запрос
+            if crate::account::recover("shikimori").await && s.get("oauth", "refresh_token") != used { return Ok(()); }
+            if s.get("oauth", "refresh_token") != used { return Ok(()); }
             s.update(|d| if let Some(m) = d.as_object_mut() { m.remove("oauth"); m.remove("user"); });
             return Err("Вход в Шикимори истёк — войдите снова".into());
         }
@@ -134,8 +138,12 @@ async fn token(y: &Yoru, s: &Shiki, form: &[(&str, &str)]) -> Result<(), String>
 }
 
 async fn call(y: &Yoru, s: &Shiki, method: &str, path: &str, body: Option<&Value>) -> Result<Value, String> {
-    let (exp, refresh) = { let d = s.data.lock().unwrap(); (d["oauth"]["expires_at"].as_f64().unwrap_or(0.0), d["oauth"]["refresh_token"].as_str().unwrap_or("").to_string()) };
-    if exp < now() && !refresh.is_empty() { token(y, s, &[("grant_type", "refresh_token"), ("refresh_token", &refresh)]).await?; }
+    let expired = || { let d = s.data.lock().unwrap(); (d["oauth"]["expires_at"].as_f64().unwrap_or(0.0) < now(), d["oauth"]["refresh_token"].as_str().unwrap_or("").to_string()) };
+    if expired().0 {
+        let _one = s.refreshing.lock().await;
+        let (exp, refresh) = expired(); // пока ждали, токен мог обновить другой запрос
+        if exp && !refresh.is_empty() { token(y, s, &[("grant_type", "refresh_token"), ("refresh_token", &refresh)]).await?; }
+    }
     let access = s.get("oauth", "access_token");
     if access.is_empty() { return Err("Войдите в Шикимори".into()); }
     if !path.starts_with("/api/") { return Err("Неверный адрес".into()); }
