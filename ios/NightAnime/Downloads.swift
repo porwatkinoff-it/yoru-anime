@@ -14,6 +14,8 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     let translationTitle: String
     var translationKind: String? = nil
     var translationAuthors: String? = nil
+    // Вид серии на Anime 365 (tv, preview, special…). У загрузок до 2.3.11 его нет.
+    var episodeKind: String? = nil
     var height: Int
     var video: String           // имя файла
     var subtitles: String?
@@ -225,7 +227,7 @@ struct DownloadItem: Codable, Identifiable, Equatable {
             try text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8); subtitleName = name
         }
         let record = DownloadItem(id: e.id, seriesId: series.id, series: series.raw, episodeTitle: e.title, episodeNumber: e.number, translationId: t.id, translationTitle: t.title,
-                                  translationKind: t.kind, translationAuthors: String(t.signature.split(separator: "|", maxSplits: 1).last ?? ""),
+                                  translationKind: t.kind, translationAuthors: String(t.signature.split(separator: "|", maxSplits: 1).last ?? ""), episodeKind: e.kind,
                                   height: fit.0, video: "\(e.id).mp4", subtitles: subtitleName, state: .running)
         items.removeAll { $0.id == e.id }; items.append(record); save()
         // Скачивание не делает аниме «начатым» — запоминаем только перевод для следующих серий.

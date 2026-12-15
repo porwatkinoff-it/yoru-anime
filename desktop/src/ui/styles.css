@@ -149,11 +149,12 @@ body.keys .card.kf .t { color: var(--accent); }
 .ep.done .n { background: rgba(111,220,140,.16); color: var(--score-high); }
 .ep .et { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ep .ed { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ep .ep-kind { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 17px; vertical-align: 1px; }
-.ep .ep-kind.filler { background: rgba(255, 184, 77, .16); color: #ffc46b; }
-.ep .ep-kind.recap { background: rgba(150, 170, 255, .16); color: #aab9ff; }
-.ep .ep-score { margin-right: 8px; font-weight: 700; }
-.ep .ep-score.high { color: var(--score-high); } .ep .ep-score.mid { color: var(--score-mid); } .ep .ep-score.low { color: var(--score-low); }
+.ep-kind { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 17px; vertical-align: 1px; }
+.ep-kind.filler { background: rgba(255, 184, 77, .16); color: #ffc46b; }
+.ep-kind.recap { background: rgba(150, 170, 255, .16); color: #aab9ff; }
+.ep-score { margin-right: 8px; font-weight: 700; font-size: 12px; }
+.ep-score.high { color: var(--score-high); } .ep-score.mid { color: var(--score-mid); } .ep-score.low { color: var(--score-low); }
+.dl-kinds { display: block; margin-top: 2px; line-height: 17px; }
 .ep .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--progress); }
 .ep-sep { grid-column: 1 / -1; color: var(--muted); font-weight: 600; margin: 14px 0 2px; }
 

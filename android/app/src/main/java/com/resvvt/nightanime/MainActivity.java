@@ -989,6 +989,8 @@ public class MainActivity extends Activity {
   all.sort((x,y)->Long.compare(y.optLong("created"),x.optLong("created")));
   for(JSONObject o:all)groups.computeIfAbsent(o.optInt("seriesId"),k->new ArrayList<>()).add(o);
   Map<Integer,TextView> captions=new HashMap<>();
+  // Филлер, рекап и оценка серии с MyAnimeList; malId → {метка, оценка, номер серии}. Трейлеры и спецвыпуски — без них.
+  Map<Integer,ArrayList<Object[]>> marksViews=new HashMap<>();
   if(groups.isEmpty()){
    LinearLayout box=column();box.setGravity(Gravity.CENTER_HORIZONTAL);box.setPadding(side(),dp(40),side(),dp(20));
    TextView icon=bold("↓",40,MUTED);box.addView(icon);gap(box,8);
@@ -1005,6 +1007,15 @@ public class MainActivity extends Activity {
     TextView icon=bold("▶",15,TEXT);icon.setGravity(Gravity.CENTER);icon.setBackground(bg(RAISED,999));r.addView(icon,new LinearLayout.LayoutParams(dp(40),dp(40)));
     LinearLayout col=column();col.setPadding(dp(12),0,0,0);
     col.addView(bold(o.optJSONObject("episode").optString("episodeFull"),15,TEXT));
+    {JSONObject ep=o.optJSONObject("episode");String type=ep.optString("episodeType");int mal=series.optInt("myAnimeListId");
+     if(mal>0&&!"preview".equals(type)&&!"special".equals(type)){
+      LinearLayout mr=row();mr.setGravity(Gravity.CENTER_VERTICAL);
+      TextView tag=bold("",11,0xffffc46b);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);mr.addView(tag,tlp);
+      TextView rating=bold("",12,MUTED);mr.addView(rating);
+      Fillers.Marks m=Fillers.get(this,mal);double n=ep.optDouble("episodeInt");
+      paintFillerTag(tag,Fillers.tag(m,n));paintRating(rating,Fillers.rating(m,n));
+      mr.setVisibility(Fillers.tag(m,n).isEmpty()&&Fillers.rating(m,n)<=0?View.GONE:View.VISIBLE);
+      col.addView(mr);marksViews.computeIfAbsent(mal,k->new ArrayList<>()).add(new Object[]{tag,rating,n,mr});}}
     TextView cap=text("",12,MUTED);cap.setSingleLine(true);cap.setEllipsize(android.text.TextUtils.TruncateAt.END);col.addView(cap);captions.put(o.optInt("id"),cap);cap.setTag(icon);
     r.addView(col,new LinearLayout.LayoutParams(0,-2,1));
     // Удаление видно сразу: красная кнопка вместо скрытого долгого нажатия.
@@ -1015,6 +1026,10 @@ public class MainActivity extends Activity {
    }
    gap(body,10);
   }
+  // Пометки, которых ещё нет или которые устарели, догружаем и перерисовываем на месте (фокус пульта не сбивается).
+  {int gen=generation;for(Map.Entry<Integer,ArrayList<Object[]>> en:marksViews.entrySet()){int mal=en.getKey();ArrayList<Object[]> views=en.getValue();Fillers.Marks before=Fillers.get(this,mal);
+   io.execute(()->{Fillers.Marks m=Fillers.load(this,mal,Shikimori.maybeOngoing(mal));if(m==null||m.same(before))return;
+    runOnUiThread(()->{if(gen!=generation)return;for(Object[] v:views){double n=(Double)v[2];String t=Fillers.tag(m,n);double r=Fillers.rating(m,n);paintFillerTag((TextView)v[0],t);paintRating((TextView)v[1],r);((View)v[3]).setVisibility(t.isEmpty()&&r<=0?View.GONE:View.VISIBLE);}});});}}
   // Настройки загрузок: качество, только Wi‑Fi, удалять просмотренные.
   TextView h=bold("Настройки загрузок",16,TEXT);h.setPadding(side(),dp(18),side(),dp(8));body.addView(h);
   SharedPreferences p=Downloads.prefs(this);

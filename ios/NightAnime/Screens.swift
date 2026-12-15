@@ -75,8 +75,9 @@ struct RootView: View {
             if QA.value("--search") != nil { store.tab = 5 }
             // Проверка загрузок и Live Activity: две тестовые серии по ссылке из --qa-download-url.
             if QA.has("--qa-enqueue"), QA.value("--qa-download-url") != nil, DownloadCenter.shared.items.isEmpty {
-                let series = AnimeItem(["id": 1, "titles": ["ru": "Тестовое аниме"]])
-                Task { for n in 1...2 { try? await DownloadCenter.shared.enqueue(Translation(["id": 1, "type": "voiceRu", "authorsSummary": "Тест"]), Episode(["id": 900000 + n, "episodeFull": "\(n) серия", "episodeInt": n]), series, store: store) } }
+                // Чёрный клевер (MAL 34572): у 3-й серии метка «Филлер», у 29-й — «Рекап», у обеих оценка.
+                let series = AnimeItem(["id": 1, "myAnimeListId": 34572, "titles": ["ru": "Тестовое аниме"]])
+                Task { for n in [3, 29] { try? await DownloadCenter.shared.enqueue(Translation(["id": 1, "type": "voiceRu", "authorsSummary": "Тест"]), Episode(["id": 900000 + n, "episodeFull": "\(n) серия", "episodeInt": n, "episodeType": "tv"]), series, store: store) } }
             }
             if let m = QA.value("--manga-open") {
                 let parts = m.split(separator: ":", maxSplits: 1).map(String.init)
@@ -823,6 +824,8 @@ struct DownloadsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Загрузки").toolbarTitleDisplayMode(.inline)
+        // Пометки серий, которых ещё нет или которые устарели (без сети остаются прежние).
+        .task { for (item, _) in groups { await Fillers.shared.load(item) } }
         .fullScreenCover(item: $playback, onDismiss: runUpNext) { value in NativePlayerView(playback: value) { done, next in finished(value, done: done, next: next) }.ignoresSafeArea() }
         .onAppear {
             #if DEBUG
@@ -851,7 +854,14 @@ struct DownloadsView: View {
 struct DownloadRow: View {
     @EnvironmentObject var store: AnimeStore
     @EnvironmentObject var downloads: DownloadCenter
+    @ObservedObject var fillers = Fillers.shared
     let d: DownloadItem
+    // Трейлеры и спецвыпуски — без пометок: у них свой номер. У загрузок до 2.3.11 вида нет, их считаем сериями.
+    var marks: (tag: String?, rating: Double?) {
+        guard d.episodeKind != "preview", d.episodeKind != "special" else { return (nil, nil) }
+        let mal = d.item.malId
+        return (fillers.tag(mal, d.episodeNumber), fillers.rating(mal, d.episodeNumber))
+    }
     // Досмотренная серия выглядит как в списке серий: галочка и приглушённый текст вместо пропавшей полосы.
     var seen: Bool { d.state == .done && store.isDone(d.id) }
     var body: some View {
@@ -866,6 +876,8 @@ struct DownloadRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(d.episodeTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(seen ? Night.muted : Night.text)
+                let m = marks
+                if m.tag != nil || m.rating != nil { HStack(spacing: 6) { EpisodeMarks(tag: m.tag, rating: m.rating) } }
                 Text(status).font(.system(size: 12)).foregroundStyle(d.state == .failed ? Night.danger : Night.muted).lineLimit(1)
                 if d.state == .done, store.fraction(d.id) > 0, store.fraction(d.id) < 1 { ProgressLine(value: store.fraction(d.id)).frame(maxWidth: 160) }
             }
@@ -1180,6 +1192,15 @@ struct DetailView: View {
         } catch { status = error.localizedDescription }
     }
 }
+// Метка «Филлер»/«Рекап» и оценка серии с MyAnimeList — в списке серий и в загрузках.
+struct EpisodeMarks: View {
+    let tag: String?
+    let rating: Double?
+    var body: some View {
+        if let tag { Text(tag).font(.system(size: 11, weight: .bold)).foregroundStyle(tag == "Филлер" ? Color(red: 1, green: 0.77, blue: 0.42) : Color(red: 0.67, green: 0.73, blue: 1)).padding(.horizontal, 6).padding(.vertical, 1).background((tag == "Филлер" ? Color(red: 1, green: 0.72, blue: 0.3) : Color(red: 0.59, green: 0.67, blue: 1)).opacity(0.16), in: RoundedRectangle(cornerRadius: 6)) }
+        if let rating { Text("★ " + ScoreChip.text(rating)).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(ScoreChip.color(rating)).accessibilityLabel("Оценка серии " + ScoreChip.text(rating)) }
+    }
+}
 struct EpisodeRow: View {
     @EnvironmentObject var store: AnimeStore
     @EnvironmentObject var downloads: DownloadCenter
@@ -1207,8 +1228,7 @@ struct EpisodeRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(ep.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(done && !current ? Night.muted : Night.text).lineLimit(1)
                         HStack(spacing: 6) {
-                            if let tag { Text(tag).font(.system(size: 11, weight: .bold)).foregroundStyle(tag == "Филлер" ? Color(red: 1, green: 0.77, blue: 0.42) : Color(red: 0.67, green: 0.73, blue: 1)).padding(.horizontal, 6).padding(.vertical, 1).background((tag == "Филлер" ? Color(red: 1, green: 0.72, blue: 0.3) : Color(red: 0.59, green: 0.67, blue: 1)).opacity(0.16), in: RoundedRectangle(cornerRadius: 6)) }
-                            if let rating { Text("★ " + ScoreChip.text(rating)).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(ScoreChip.color(rating)).accessibilityLabel("Оценка серии " + ScoreChip.text(rating)) }
+                            EpisodeMarks(tag: tag, rating: rating)
                             Text(caption(done: done, d: d)).font(.system(size: 12)).foregroundStyle(current ? Night.progress : Night.muted).lineLimit(1)
                         }
                         if f > 0 && f < 1 { ProgressLine(value: f).frame(maxWidth: 180) }
