@@ -366,7 +366,7 @@ enum Vault {
         for (id, n) in results { d.set(n, forKey: "count-\(id)"); if d.object(forKey: "known-\(id)") == nil { d.set(n, forKey: "known-\(id)") } }
         objectWillChange.send()
     }
-    func sync() async { await YoruAccount.shared.sync(self); await TVSync.run(self) }
+    func sync() async { await YoruAccount.shared.sync(self) }
     func rememberedTranslation(_ item: AnimeItem) -> String { UserDefaults.standard.string(forKey: "tr-\(item.id)") ?? "" }
     func translations(_ episode: Episode, for item: AnimeItem) async throws -> [Translation] {
         #if DEBUG
