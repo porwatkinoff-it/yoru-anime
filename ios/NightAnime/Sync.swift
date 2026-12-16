@@ -60,27 +60,10 @@ enum HistoryState {
     }
 }
 
-// Находит приставку (Night Air объявляет _nightanime._tcp) и обменивается с ней историей.
-enum TVSync {
-    static var running = false
-
-    @MainActor static func run(_ store: AnimeStore) async {
-        #if DEBUG
-        // Тестовые данные (--fixtures) не должны попадать в настоящую историю на телевизоре.
-        if QA.value("--fixtures") != nil || QA.value("--player-file") != nil || QA.has("--no-sync") || QA.has("--no-tv") { return }
-        #endif
-        guard !running else { return }
-        running = true; defer { running = false }
-        guard let endpoint = await find() else { return }
-        do {
-            let remote = try await http(endpoint, "GET", body: nil)
-            if let json = try JSONSerialization.jsonObject(with: remote) as? [String: Any] { HistoryState.merge(json, into: store) }
-            let body = try JSONSerialization.data(withJSONObject: HistoryState.export())
-            _ = try await http(endpoint, "POST", body: body)
-        } catch { }
-    }
-
-    static func find(_ type: String = "_nightanime._tcp") async -> NWEndpoint? {
+// Ищет сервис в домашней сети по Bonjour (домашний сервер Yoru объявляет _yoru-sync._tcp).
+// Синхронизация с приставкой через _nightanime._tcp отключена в 2.3.12: история идёт через аккаунт Yoru.
+enum Bonjour {
+    static func find(_ type: String) async -> NWEndpoint? {
         await withCheckedContinuation { (c: CheckedContinuation<NWEndpoint?, Never>) in
             let browser = NWBrowser(for: .bonjour(type: type, domain: nil), using: .tcp)
             var finished = false
@@ -89,37 +72,6 @@ enum TVSync {
             browser.stateUpdateHandler = { if case .failed = $0 { finish(nil) } }
             browser.start(queue: .main)
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { finish(nil) }
-        }
-    }
-
-    // Простой HTTP/1.1 поверх NWConnection: Bonjour-адрес сразу подходит для подключения.
-    static func http(_ endpoint: NWEndpoint, _ method: String, body: Data?) async throws -> Data {
-        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Data, Error>) in
-            let conn = NWConnection(to: endpoint, using: .tcp)
-            var buffer = Data(), finished = false
-            let finish: (Result<Data, Error>) -> Void = { r in guard !finished else { return }; finished = true; conn.cancel(); c.resume(with: r) }
-            func receive() {
-                conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
-                    if let data { buffer.append(data) }
-                    if buffer.count > 4_000_000 { finish(.failure(APIError(message: "too large"))); return }
-                    if complete || error != nil {
-                        guard let split = buffer.range(of: Data("\r\n\r\n".utf8)), let head = String(data: buffer[..<split.lowerBound], encoding: .utf8), head.hasPrefix("HTTP/1.1 200") else { finish(.failure(APIError(message: "sync failed"))); return }
-                        finish(.success(buffer[split.upperBound...]))
-                    } else { receive() }
-                }
-            }
-            conn.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    var request = Data("\(method) /state HTTP/1.1\r\nHost: night-tv\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: \(body?.count ?? 0)\r\n\r\n".utf8)
-                    if let body { request.append(body) }
-                    conn.send(content: request, completion: .contentProcessed { e in if let e { finish(.failure(e)) } else { receive() } })
-                case .failed(let e): finish(.failure(e))
-                default: break
-                }
-            }
-            conn.start(queue: .main)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finish(.failure(APIError(message: "timeout"))) }
         }
     }
 }

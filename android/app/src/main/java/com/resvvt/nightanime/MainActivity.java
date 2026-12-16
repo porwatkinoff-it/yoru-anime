@@ -58,7 +58,6 @@ public class MainActivity extends Activity {
   if(dev&&getIntent().getBooleanExtra("development_phone_layout",false))tv=false;
   if(dev&&getIntent().getBooleanExtra("development_tv_layout",false))tv=true;
   Downloads.testUrl=dev?getIntent().getStringExtra("development_download_url"):null;
-  if(dev&&getIntent().getBooleanExtra("development_no_tv_sync",false))Sync.off=true;
   if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("development_shiki_demo",false))Shikimori.demo=true;
   getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -1181,7 +1180,7 @@ public class MainActivity extends Activity {
   if(tv||c.screenWidthDp==shownWidthDp)return;
   shownWidthDp=c.screenWidthDp;refresh();
  }
- @Override protected void onResume(){super.onResume();active=true;if(ticker!=null){handler.removeCallbacks(ticker);handler.post(ticker);}if(Updater.due(this))checkUpdates(false);if(pendingUpdate!=null&&Updater.canInstall(this)){Updater.Release r=pendingUpdate;pendingUpdate=null;startUpdate(r);}if(!tv){Sync.run(this,()->{if(current==null)refresh();});io.execute(()->DownloadService.ensure(this));}Yoru.listener=yoruListener;Yoru.syncLater(this);}
+ @Override protected void onResume(){super.onResume();active=true;if(ticker!=null){handler.removeCallbacks(ticker);handler.post(ticker);}if(Updater.due(this))checkUpdates(false);if(pendingUpdate!=null&&Updater.canInstall(this)){Updater.Release r=pendingUpdate;pendingUpdate=null;startUpdate(r);}if(!tv)io.execute(()->DownloadService.ensure(this));Yoru.listener=yoruListener;Yoru.syncLater(this);}
  @Override protected void onPause(){super.onPause();active=false;Yoru.syncLater(this);if(ticker!=null)handler.removeCallbacks(ticker);if(!stack.isEmpty()&&scroll!=null)stack.get(stack.size()-1).scrollY=scroll.getScrollY();}
  @Override protected void onActivityResult(int req,int res,Intent data){
   super.onActivityResult(req,res,data);if(req!=7||data==null)return;

@@ -137,7 +137,7 @@ struct YoruLoginCode {
         #if DEBUG
         if QA.has("--no-tv") { return nil }
         #endif
-        guard let endpoint = await TVSync.find("_yoru-sync._tcp") else { return nil }
+        guard let endpoint = await Bonjour.find("_yoru-sync._tcp") else { return nil }
         return await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
             let params = NWParameters.tcp
             (params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4

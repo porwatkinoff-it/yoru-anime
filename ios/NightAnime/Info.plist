@@ -33,13 +33,12 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_nightanime._tcp</string>
 		<string>_yoru-sync._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Камера нужна, чтобы отсканировать QR-код входа в аккаунт Yoru на другом устройстве.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Yoru находит приставку Yoru TV и домашний сервер Yoru, чтобы синхронизировать историю просмотра.</string>
+	<string>Yoru находит домашний сервер Yoru, чтобы синхронизировать историю просмотра.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>ShikimoriClientId</key>
