@@ -138,23 +138,24 @@ final class MangaUi {
   LinearLayout info=a.column();info.setPadding(dp(14),0,0,0);
   TextView name=a.bold(Manga.title(m),a.tv?24:20,TEXT);name.setMaxLines(4);name.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(name);
   TextView sub=a.text(Manga.subtitle(m),14,MUTED);sub.setMaxLines(2);if(Manga.subtitle(m).isEmpty())sub.setVisibility(View.GONE);info.addView(sub);
+  TextView original=a.text("",14,MUTED);original.setMaxLines(2);original.setTextIsSelectable(!a.tv);original.setVisibility(View.GONE);info.addView(original);
   a.gap(info,4);TextView meta=a.text(Manga.note(m),13,MUTED);info.addView(meta);
   LinearLayout lines=a.column();info.addView(lines);
   top.addView(info,new LinearLayout.LayoutParams(0,-2,1));body.addView(top);
   TextView status=a.text(Lang.t("Загрузка…"),14,MUTED);status.setPadding(a.side(),0,a.side(),dp(8));body.addView(status);
   LinearLayout holder=a.column();holder.setClipChildren(false);body.addView(holder);
   int gen=a.generation;String id=Manga.id(m);JSONObject cached=details.get(id);
-  if(cached!=null){render(cached,false,holder,status,lines,name,sub,meta);return;}
-  a.io.execute(()->{try{JSONObject d=Manga.details(a,m);a.runOnUiThread(()->{details.put(id,d);if(gen==a.generation)render(d,false,holder,status,lines,name,sub,meta);});}
+  if(cached!=null){render(cached,false,holder,status,lines,name,sub,original,meta);return;}
+  a.io.execute(()->{try{JSONObject d=Manga.details(a,m);a.runOnUiThread(()->{details.put(id,d);if(gen==a.generation)render(d,false,holder,status,lines,name,sub,original,meta);});}
    catch(Exception e){JSONObject local=Manga.Offline.local(a,m);a.runOnUiThread(()->{if(gen!=a.generation)return;
-    if(local!=null&&Manga.Offline.count(a,local)>0){render(local,true,holder,status,lines,name,sub,meta);return;}
+    if(local!=null&&Manga.Offline.count(a,local)>0){render(local,true,holder,status,lines,name,sub,original,meta);return;}
     status.setText(message(e,Lang.t("{} не ответил. Проверьте интернет.",Manga.sourceTitle(m.optString("source")))));status.setTextColor(DANGER);
     LinearLayout r=a.row();r.setPadding(a.side(),0,a.side(),0);r.addView(a.pill(Lang.t("Повторить"),true,a::refresh));holder.addView(r);});}});
  }
- void render(JSONObject d,boolean offline,LinearLayout holder,TextView status,LinearLayout lines,TextView name,TextView sub,TextView metaView){
+ void render(JSONObject d,boolean offline,LinearLayout holder,TextView status,LinearLayout lines,TextView name,TextView sub,TextView original,TextView metaView){
   JSONObject m=d.optJSONObject("item");holder.removeAllViews();lines.removeAllViews();
   name.setText(Manga.title(m));if(!Manga.subtitle(m).isEmpty()){sub.setText(Manga.subtitle(m));sub.setVisibility(View.VISIBLE);}
-  metaView.setText(Manga.note(m));
+  MainActivity.show(original,d.optString("original"));metaView.setText(Manga.note(m));
   for(String s:Manga.strings(d.optJSONArray("info"))){TextView t=a.text(Lang.server(s),13,MUTED);t.setMaxLines(2);lines.addView(t);}
   ArrayList<JSONObject> chapters=Manga.list(d.optJSONArray("chapters"));
   if(offline){ArrayList<JSONObject> got=new ArrayList<>();for(JSONObject ch:chapters)if(Manga.Offline.done(a,m,ch))got.add(ch);chapters=got;status.setText(Lang.t("Без сети — показаны скачанные главы"));status.setTextColor(FRESH);}
@@ -369,7 +370,7 @@ final class MangaUi {
   LinearLayout bar=a.row();bar.setPadding(a.side(),dp(10),a.side(),dp(6));bar.addView(a.bold(title,18,TEXT),new LinearLayout.LayoutParams(0,-2,1));bar.addView(a.pill(Lang.t("Закрыть"),false,dl::dismiss));col.addView(bar);
   TextView n=a.text(note,13,MUTED);n.setPadding(a.side(),0,a.side(),dp(8));col.addView(n);
   col.addView(page,new LinearLayout.LayoutParams(-1,0,1));
-  dl.setContentView(col);dl.show();if(dl.getWindow()!=null)dl.getWindow().setLayout(-1,-1);
+  dl.setContentView(col);dl.show();MainActivity.fill(dl);
   return dl;
  }
  // Сторонние приложения (VK и др.) из окна не открываем: intent:// ведёт на веб-версию входа, чтобы ответ вернулся сюда.

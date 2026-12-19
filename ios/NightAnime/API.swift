@@ -6,6 +6,8 @@ struct AnimeItem: Identifiable, Hashable {
     let id: Int
     let title: String
     let subtitle: String
+    // Название на языке произведения: в поле ja каталог кладёт и японские, и китайские, и корейские.
+    let original: String
     let poster: String
     let posterSmall: String
     let year: Int
@@ -20,6 +22,7 @@ struct AnimeItem: Identifiable, Hashable {
         id = (value["id"] as? NSNumber)?.intValue ?? 0
         let titles = value["titles"] as? [String: String] ?? [:]
         title = Lang.title(titles) ?? value["title"] as? String ?? L("Аниме")
+        original = titles["ja"] ?? ""
         year = (value["year"] as? NSNumber)?.intValue ?? 0
         kind = Lang.server(value["typeTitle"] as? String ?? "")
         subtitle = [kind.isEmpty ? nil : kind, year > 0 ? "\(year)" : nil].compactMap { $0 }.joined(separator: " · ")
@@ -275,7 +278,7 @@ enum Vault {
         UserDefaults.standard.set(last?.id ?? 0, forKey: "final-\(id)"); UserDefaults.standard.set(Date(), forKey: "final-ts-\(id)")
         // Название начатой серии: последнее включённое аниме помнит lp-episode, остальные — эта запись.
         let current = UserDefaults.standard.integer(forKey: "last-\(id)")
-        if let e = episodes.first(where: { $0.id == current }) { UserDefaults.standard.set("\(e.id)|\(e.title)", forKey: "eptitle-\(id)") }
+        if let e = episodes.first(where: { $0.id == current }) { UserDefaults.standard.set("\(e.id)|\(e.rawTitle)", forKey: "eptitle-\(id)") }
     }
     func finished(_ item: AnimeItem) -> Bool { let f = UserDefaults.standard.integer(forKey: "final-\(item.id)"); return f != 0 && isDone(f) }
     // Список серий старше 12 часов перечитывается: у онгоинга могла выйти новая серия, и аниме вернётся на полку.
@@ -401,7 +404,7 @@ enum Vault {
     func remember(_ t: Translation, _ e: Episode, _ item: AnimeItem) {
         watched(item)
         let defaults = UserDefaults.standard
-        defaults.set(e.id, forKey: "last-\(item.id)"); defaults.set(t.signature, forKey: "tr-\(item.id)"); defaults.set(HistoryState.now(), forKey: "stamp-\(item.id)"); defaults.set("\(e.id)|\(e.title)", forKey: "eptitle-\(item.id)")
+        defaults.set(e.id, forKey: "last-\(item.id)"); defaults.set(t.signature, forKey: "tr-\(item.id)"); defaults.set(HistoryState.now(), forKey: "stamp-\(item.id)"); defaults.set("\(e.id)|\(e.rawTitle)", forKey: "eptitle-\(item.id)")
         defaults.set(item.raw, forKey: "lp-item"); HistoryState.storeJSON(["id": e.id, "episodeFull": e.rawTitle, "episodeInt": e.number], "lp-episode")
         HistoryState.storeJSON(["id": t.id, "type": t.kind, "authorsSummary": String(t.signature.split(separator: "|", maxSplits: 1).last ?? "")], "lp-translation"); defaults.set(HistoryState.now(), forKey: "lp-t")
     }

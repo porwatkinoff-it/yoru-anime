@@ -36,8 +36,14 @@ public class MainActivity extends Activity {
  void theme(android.content.res.Configuration c){
   palette(day(c));setTheme(light?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
   Window w=getWindow();w.setStatusBarColor(BG);w.setNavigationBarColor(BG);w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
+  w.getDecorView().setSystemUiVisibility(bars());
+ }
+ static void show(TextView v,String s){v.setText(s);v.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);}
+ // Окно на весь экран поверх приложения: значки строки состояния того же цвета, что и под ним.
+ static void fill(android.app.Dialog d){Window w=d.getWindow();if(w==null)return;w.setLayout(-1,-1);w.getDecorView().setSystemUiVisibility(bars());}
+ static int bars(){
   int bars=View.SYSTEM_UI_FLAG_LAYOUT_STABLE;if(light)bars|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
-  w.getDecorView().setSystemUiVisibility(bars);
+  return bars;
  }
  int dialogTheme(){return light?android.R.style.Theme_DeviceDefault_Light_NoActionBar:android.R.style.Theme_DeviceDefault_NoActionBar;}
  static final String CARD_FIELDS="id,titles,posterUrl,posterUrlSmall,typeTitle,year,myAnimeListScore,myAnimeListId,season,genres,isHentai";
@@ -712,7 +718,8 @@ public class MainActivity extends Activity {
   poster(cover,item.optString("posterUrl",item.optString("posterUrlSmall")),dp(240));
   info.addView(cover,new LinearLayout.LayoutParams(dp(tv?150:wide()?170:124),dp(tv?225:wide()?255:186)));
   LinearLayout texts=column();texts.setPadding(dp(16),0,0,0);
-  TextView title=bold(Api.title(item),tv?28:wide()?30:22,TEXT);title.setMaxLines(4);title.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(title);gap(texts,6);
+  TextView title=bold(Api.title(item),tv?28:wide()?30:22,TEXT);title.setMaxLines(4);title.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(title);
+  TextView original=text("",14,MUTED);original.setMaxLines(2);original.setEllipsize(android.text.TextUtils.TruncateAt.END);original.setTextIsSelectable(!tv);gap(texts,2);texts.addView(original);show(original,Api.original(item));gap(texts,6);
   TextView metaLine=text("",13,MUTED);metaLine.setText(join(Lang.server(item.optString("typeTitle")),item.optInt("year")>0?""+item.optInt("year"):""));texts.addView(metaLine);
   TextView season=text(Lang.server(item.optString("season")),13,MUTED);texts.addView(season);
   gap(texts,8);LinearLayout scoreRow=row();scoreRow.setGravity(Gravity.CENTER_VERTICAL);texts.addView(scoreRow);
@@ -775,6 +782,7 @@ public class MainActivity extends Activity {
     String text=shikiAbout[0]!=null?shikiAbout[0]:description(d);about.setText(text);about.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
     fitAbout.run();
     full[0]=d;paintScores.run();if(item.optInt("myAnimeListId")<=0&&d.optInt("myAnimeListId")>0)Shikimori.want(this,d.optInt("myAnimeListId"));
+    if(!Api.original(d).isEmpty())show(original,Api.original(d));
     metaLine.setText(join(Lang.server(d.optString("typeTitle")),d.optInt("year")>0?""+d.optInt("year"):""));season.setText(join(Lang.server(d.optString("season")),regular.isEmpty()?"":Lang.t("{} эп.",regular.size())));
     JSONArray g=d.optJSONArray("genres");
     if(g!=null)for(int i=0;i<g.length();i++){JSONObject o=g.optJSONObject(i);TextView c=chip(Lang.server(o.optString("title")),false,()->push(()->gridScreen(Lang.server(o.optString("title")),Api.params("genres",""+o.optInt("id")))));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(36));lp.rightMargin=dp(8);genreRow.addView(c,lp);}

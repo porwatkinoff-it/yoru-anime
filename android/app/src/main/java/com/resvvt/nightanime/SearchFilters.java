@@ -83,7 +83,7 @@ final class SearchFilters {
   LinearLayout foot=a.row();foot.setPadding(a.side(),a.dp(10),a.side(),a.dp(12));foot.addView(reset);
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,a.dp(a.tv?50:46),1);lp.leftMargin=a.dp(10);Button show=a.pill(Lang.t("Показать"),true,()->{dl.dismiss();apply.accept(d[0]);});foot.addView(show,lp);col.addView(foot);
   redraw.run();
-  dl.setContentView(col);dl.show();if(dl.getWindow()!=null)dl.getWindow().setLayout(-1,-1);
+  dl.setContentView(col);dl.show();MainActivity.fill(dl);
   // Открываем ряд годов на выбранном.
   years.post(()->{for(int i=0;i<years.getChildCount();i++)if(years.getChildAt(i).isSelected())((HorizontalScrollView)years.getParent()).scrollTo(years.getChildAt(i).getLeft()-a.side(),0);});
  }

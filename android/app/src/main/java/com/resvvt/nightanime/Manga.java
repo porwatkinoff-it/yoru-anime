@@ -78,6 +78,19 @@ final class Manga {
   }
  }
  static JSONObject data(Object o){return o instanceof JSONObject?((JSONObject)o).optJSONObject("data"):null;}
+ // Среди «других названий» MangaLib вперемешку лежат переводы на все языки — родное узнаём по письменности:
+ // манхва — хангыль, маньхуа — иероглифы без каны, манга — кана или иероглифы, обычные для японского (первый уровень JIS).
+ static String nativeTitle(List<String> names,String type){
+  String kana="(?s).*[ぁ-ゖァ-ヺ].*",han="(?s).*[\\u4E00-\\u9FFF].*",hangul="(?s).*[가-힣].*";
+  for(String s:names)if(type.equals("Манхва")?s.matches(hangul):type.equals("Маньхуа")?s.matches(han)&&!s.matches(kana)&&!s.matches(hangul):type.equals("Манга")&&s.matches(kana))return s;
+  if(type.equals("Манга"))for(String s:names)if(s.matches(han)&&!s.matches(hangul)&&commonJapanese(s))return s;
+  return "";
+ }
+ private static boolean commonJapanese(String s){
+  java.nio.charset.CharsetEncoder e=java.nio.charset.Charset.forName("Shift_JIS").newEncoder();
+  for(char c:s.toCharArray())try{java.nio.ByteBuffer b=e.encode(java.nio.CharBuffer.wrap(new char[]{c}));if(b.remaining()>1&&(b.get(0)&255)>=0x98)return false;}catch(java.nio.charset.CharacterCodingException x){return false;}
+  return true;
+ }
  static JSONObject libItem(JSONObject d){
   String rus=d.optString("rus_name"),name=d.optString("name");JSONObject cover=d.optJSONObject("cover");
   String img=cover==null?"":cover.optString("default",cover.optString("md",cover.optString("thumbnail")));
@@ -116,7 +129,7 @@ final class Manga {
  static String slug(JSONObject m){return Uri.encode(m.optString("key"),"-_.~");}
  static JSONObject libDetails(Context c,JSONObject m)throws Exception{
   String s=slug(m);
-  JSONObject d=data(lib(c,"GET","/manga/"+s,null,true,"fields[]","summary","fields[]","genres","fields[]","tags","fields[]","releaseDate","fields[]","authors","fields[]","status_id"));if(d==null)d=new JSONObject();
+  JSONObject d=data(lib(c,"GET","/manga/"+s,null,true,"fields[]","summary","fields[]","otherNames","fields[]","genres","fields[]","tags","fields[]","releaseDate","fields[]","authors","fields[]","status_id"));if(d==null)d=new JSONObject();
   Object chs=lib(c,"GET","/manga/"+s+"/chapters",null,true);
   JSONObject item=libItem(d);if(item.optString("key").isEmpty())item=new JSONObject(m.toString());if(item.optString("cover").isEmpty())item.put("cover",m.optString("cover"));
   JSONArray tags=new JSONArray();for(JSONObject g:list(d.optJSONArray("genres")))if(!g.optString("name").isEmpty())tags.put(g.optString("name"));
@@ -128,7 +141,7 @@ final class Manga {
    JSONArray br=ch.optJSONArray("branches");if(br!=null&&br.length()>0&&br.optJSONObject(0)!=null&&br.optJSONObject(0).has("branch_id")&&!br.optJSONObject(0).isNull("branch_id"))o.put("branch",br.optJSONObject(0).optLong("branch_id"));
    chapters.put(o);
   }
-  return new JSONObject().put("item",item).put("summary",plainText(d.opt("summary")).trim()).put("tags",tags).put("info",info).put("chapters",chapters);
+  return new JSONObject().put("item",item).put("summary",plainText(d.opt("summary")).trim()).put("tags",tags).put("info",info).put("chapters",chapters).put("original",nativeTitle(strings(d.optJSONArray("otherNames")),d.optJSONObject("type")==null?"":d.optJSONObject("type").optString("label")));
  }
  static ArrayList<String> libPages(Context c,JSONObject m,JSONObject ch)throws Exception{
   ArrayList<String> q=new ArrayList<>(Arrays.asList("number",ch.optString("number"),"volume",ch.optString("volume")));if(ch.has("branch"))q.addAll(Arrays.asList("branch_id",""+ch.optLong("branch")));

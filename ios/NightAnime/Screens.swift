@@ -1160,6 +1160,7 @@ struct DetailView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke)).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
                 VStack(alignment: .leading, spacing: 7) {
                     Text(shown.title).font(.system(size: Metrics.regular(sizeClass) ? 30 : 22, weight: .heavy)).foregroundStyle(Night.text).lineLimit(4).minimumScaleFactor(0.8)
+                    if !shown.original.isEmpty, shown.original != shown.title { Text(shown.original).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2).textSelection(.enabled) }
                     HStack(spacing: 8) {
                         if let s = shiki.score(shown), s > 0 { ScoreBox(label: "Shikimori", value: s) }
                         if let v = imdb.value(shown.malId) { ScoreBox(label: "IMDb", value: v) }

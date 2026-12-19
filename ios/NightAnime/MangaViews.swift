@@ -256,6 +256,7 @@ struct MangaTitleView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(current.name).font(.system(size: 21, weight: .heavy)).foregroundStyle(Night.text).fixedSize(horizontal: false, vertical: true)
                 if !current.second.isEmpty { Text(current.second).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2) }
+                if let o = details?.original, !o.isEmpty { Text(o).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2).textSelection(.enabled) }
                 Text(([current.source.title, current.note].filter { !$0.isEmpty }).joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.meta).lineLimit(2)
                 // Оценка Шикимори, если тайтл там есть; нажатие открывает его страницу.
                 if let sc = shiki.mangaScore(current), sc.score > 0, let url = Shikimori.mangaURL(current) {

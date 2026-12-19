@@ -49,6 +49,20 @@ struct MangaDetails: Codable {
     var info: [String] = []
     // Главы по порядку чтения: первая — первой.
     var chapters: [MangaChapter] = []
+    var original: String?
+}
+// Среди «других названий» MangaLib вперемешку лежат переводы на все языки — родное узнаём по письменности:
+// манхва — хангыль, маньхуа — иероглифы без каны, манга — кана или иероглифы, обычные для японского (первый уровень JIS).
+func nativeTitle(_ names: [String], type: String) -> String? {
+    func has(_ s: String, _ r: [ClosedRange<UInt32>]) -> Bool { s.unicodeScalars.contains { c in r.contains { $0.contains(c.value) } } }
+    let kana: [ClosedRange<UInt32>] = [0x3041...0x3096, 0x30A1...0x30FA], han: [ClosedRange<UInt32>] = [0x4E00...0x9FFF], hangul: [ClosedRange<UInt32>] = [0xAC00...0xD7A3]
+    switch type {
+    case "Манхва": return names.first { has($0, hangul) }
+    case "Маньхуа": return names.first { has($0, han) && !has($0, kana) && !has($0, hangul) }
+    case "Манга": return names.first { has($0, kana) } ?? names.first { s in
+        has(s, han) && !has(s, hangul) && s.allSatisfy { c in guard let d = String(c).data(using: .shiftJIS) else { return false }; return d.count < 2 || d[0] < 0x98 } }
+    default: return nil
+    }
 }
 struct MangaError: LocalizedError { let message: String; var errorDescription: String? { message } }
 
@@ -113,7 +127,7 @@ enum MangaLib {
     }
     static func details(_ m: MangaItem) async throws -> MangaDetails {
         let slug = m.key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? m.key
-        async let info = request("/manga/\(slug)", [("fields[]", "summary"), ("fields[]", "genres"), ("fields[]", "tags"), ("fields[]", "releaseDate"), ("fields[]", "authors"), ("fields[]", "status_id")])
+        async let info = request("/manga/\(slug)", [("fields[]", "summary"), ("fields[]", "otherNames"), ("fields[]", "genres"), ("fields[]", "tags"), ("fields[]", "releaseDate"), ("fields[]", "authors"), ("fields[]", "status_id")])
         async let list = request("/manga/\(slug)/chapters")
         let d = ((try await info) as? [String: Any])?["data"] as? [String: Any] ?? [:]
         var item = MangaLib.item(d); if item.key.isEmpty { item = m }
@@ -126,7 +140,8 @@ enum MangaLib {
         let status = (d["status"] as? [String: Any])?["label"] as? String
         let authors = (d["authors"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
         let summary = Self.plainText(d["summary"]).trimmingCharacters(in: .whitespacesAndNewlines)
-        return MangaDetails(item: item, summary: summary, tags: genres, info: [status, authors.isEmpty ? nil : authors].compactMap { $0 }, chapters: chapters)
+        return MangaDetails(item: item, summary: summary, tags: genres, info: [status, authors.isEmpty ? nil : authors].compactMap { $0 }, chapters: chapters,
+                            original: nativeTitle(d["otherNames"] as? [String] ?? [], type: (d["type"] as? [String: Any])?["label"] as? String ?? ""))
     }
     /// Описание MangaLib приходит строкой или документом вида {type: doc, content: [paragraph → text]}.
     nonisolated static func plainText(_ value: Any?) -> String {
