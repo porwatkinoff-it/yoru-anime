@@ -20,12 +20,11 @@ public class MainActivity extends Activity {
  static final int BG=0xff040508,SURFACE=0xff11151d,RAISED=0xd91a1f29,TEXT=0xfff2f5fb,MUTED=0xffa9afc2,ACCENT=0xffedf4ff,ON_ACCENT=0xff0f1a2a,
   FRESH=0xffffcc80,SCORE_HIGH=0xff6fdc8c,SCORE_MID=0xffc9d1e0,SCORE_LOW=0xffff8a80,PROGRESS=0xff7fb2ff,DANGER=0xffff8a80,STROKE=0x22ffffff;
  static final String CARD_FIELDS="id,titles,posterUrl,posterUrlSmall,typeTitle,year,myAnimeListScore,myAnimeListId,season,genres,isHentai";
- static final int[][] GENRES={{1,0},{2,0},{4,0},{8,0},{10,0},{22,0},{24,0},{36,0},{62,0},{7,0},{37,0},{23,0},{30,0},{18,0},{40,0},{41,0},{13,0},{19,0},{63,0},{76,0}};
- static final String[] GENRE_NAMES={"Экшен","Приключения","Комедия","Драма","Фэнтези","Романтика","Фантастика","Повседневность","Исекай","Детектив","Сверхъестественное","Школа","Спорт","Меха","Психологическое","Триллер","Исторический","Музыка","Ияшикей","Выживание"};
 
  final ExecutorService io=Executors.newFixedThreadPool(4);
  final Handler handler=new Handler(Looper.getMainLooper());
  final android.util.LruCache<String,Bitmap> posters=new android.util.LruCache<String,Bitmap>(24*1024*1024){@Override protected int sizeOf(String k,Bitmap v){return v.getByteCount();}};
+ SearchFilters filters=new SearchFilters();
  final Map<String,JSONArray> shelves=new HashMap<>();
  final Set<String> loadingShelves=new HashSet<>();
  final int heroPick=new Random().nextInt(5);
@@ -240,7 +239,8 @@ public class MainActivity extends Activity {
  void showTab(int n){tab=n;stack.clear();renderTabs();push(n==0?this::homeScreen:n==1?this::searchScreen:n==2?this::libraryScreen:n==4?manga::home:this::downloadsScreen);}
  void push(Runnable screen){if(!stack.isEmpty()&&scroll!=null){Entry top=stack.get(stack.size()-1);top.scrollY=scroll.getScrollY();View f=getCurrentFocus();top.focusId=f==null?View.NO_ID:f.getId();}stack.add(new Entry(screen));generation++;stopTicker();screen.run();}
  void back(){if(stack.size()<=1){if(tab!=0){showTab(0);return;}finish();return;}stack.remove(stack.size()-1);generation++;stopTicker();Entry e=stack.get(stack.size()-1);e.show.run();restore(e);}
- void refresh(){if(stack.isEmpty())return;Entry e=stack.get(stack.size()-1);e.scrollY=scroll==null?0:scroll.getScrollY();View f=getCurrentFocus();e.focusId=f==null?View.NO_ID:f.getId();generation++;stopTicker();e.show.run();restore(e);}
+ // Ответ из фоновой задачи может прийти, когда Android уже пересоздал экран: рисовать на закрытом нельзя, io остановлен.
+ void refresh(){if(stack.isEmpty()||isDestroyed())return;Entry e=stack.get(stack.size()-1);e.scrollY=scroll==null?0:scroll.getScrollY();View f=getCurrentFocus();e.focusId=f==null?View.NO_ID:f.getId();generation++;stopTicker();e.show.run();restore(e);}
  void restore(Entry e){ScrollView s=scroll;if(s!=null)s.post(()->s.scrollTo(0,e.scrollY));if(e.focusId!=View.NO_ID){View v=content.findViewById(e.focusId);if(v!=null)v.post(v::requestFocus);}}
  void refreshIfHome(){if(stack.size()==1&&tab==0)refresh();}
  // Новый экран: прокручиваемая колонка во всю высоту.
@@ -380,6 +380,8 @@ public class MainActivity extends Activity {
  }
  JSONArray fetch(Map<String,String> params,int offset,int limit)throws Exception{
   Map<String,String> p=new LinkedHashMap<>(params);p.put("limit",""+limit);p.put("offset",""+offset);p.put("isActive","1");if(!p.containsKey("fields"))p.put("fields",CARD_FIELDS);
+  // Сервер больше не понимает genres= и отдаёт общий список; жанры работают только через chips (все сразу, «и»).
+  String genres=p.remove("genres");if(genres!=null)p.put("chips","genre@="+genres+(p.containsKey("chips")?";"+p.get("chips"):""));
   JSONArray a=(JSONArray)Api.get(this,"series",p,false),out=new JSONArray();
   for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null&&o.optInt("isHentai")==0)out.put(o);}
   return out;
@@ -512,20 +514,28 @@ public class MainActivity extends Activity {
   LinearLayout extra=column();body.addView(extra);
   TextView title=bold("Популярное сейчас",19,TEXT);title.setPadding(side(),dp(16),side(),dp(10));body.addView(title);
   Grid grid=new Grid(body);TextView status=text("",14,MUTED);status.setPadding(side(),dp(8),side(),0);body.addView(status);
-  int[] genre={0};String[] query={""};int[] offset={0};boolean[] busy={false},end={false};int[] request={0};
+  String[] query={""};int[] offset={0};boolean[] busy={false},end={false};int[] request={0};
   Runnable[] load=new Runnable[1];
   load[0]=()->{
    if(offset[0]==0)searchExtras(extra,query[0],request[0]+1,request);
    if(offset[0]==0&&Shikimori.link(query[0])!=null){++request[0];grid.clear();status.setText("");return;}
-   Map<String,String> p=new LinkedHashMap<>();if(!query[0].isEmpty())p.put("query",query[0]);if(genre[0]!=0)p.put("genres",""+genre[0]);if(p.isEmpty())p.put("isAiring","1");
+   SearchFilters f=filters;boolean local=!query[0].isEmpty()&&f.active();
+   Map<String,String> p=local?Api.params("query",query[0],"fields",CARD_FIELDS+",type,isAiring"):!query[0].isEmpty()?Api.params("query",query[0]):f.active()?f.params():Api.params("isAiring","1");
    boolean reset=offset[0]==0;if(busy[0]&&!reset||end[0]&&!reset)return;busy[0]=true;int start=offset[0],req=++request[0],gen=generation;
    if(reset){grid.clear();status.setText("Загрузка…");}
-   io.execute(()->{try{JSONArray a=fetch(p,start,24);runOnUiThread(()->{if(gen!=generation||req!=request[0])return;for(int i=0;i<a.length();i++)grid.add(a.optJSONObject(i));offset[0]=start+24;end[0]=a.length()<24;busy[0]=false;status.setText(grid.count==0?"Ничего не нашлось. Попробуйте другое название или жанр.":"");});}
+   io.execute(()->{try{JSONArray a=fetch(p,start,local?100:24);runOnUiThread(()->{if(gen!=generation||req!=request[0])return;for(int i=0;i<a.length();i++)if(!local||f.matches(a.optJSONObject(i)))grid.add(a.optJSONObject(i));offset[0]=start+24;end[0]=local||a.length()<24;busy[0]=false;status.setText(grid.count>0?"":f.active()?"Ничего не нашлось. Попробуйте убрать часть фильтров.":"Ничего не нашлось. Попробуйте другое название.");});}
     catch(Exception e){runOnUiThread(()->{if(req!=request[0])return;busy[0]=false;status.setText(e.getMessage());});}});
   };
-  Runnable reset=()->{offset[0]=0;end[0]=false;busy[0]=false;String g=genre[0]==0?"":GENRE_NAMES[indexOfGenre(genre[0])];title.setText(!query[0].isEmpty()?"Аниме"+(g.isEmpty()?"":" · "+g):g.isEmpty()?"Популярное сейчас":g);title.setVisibility(Shikimori.link(query[0])!=null?View.GONE:View.VISIBLE);load[0].run();};
+  Runnable reset=()->{offset[0]=0;end[0]=false;busy[0]=false;title.setText(!query[0].isEmpty()?"Аниме":filters.active()?filters.title():"Популярное сейчас");title.setVisibility(Shikimori.link(query[0])!=null?View.GONE:View.VISIBLE);load[0].run();};
   Runnable[] drawChips=new Runnable[1];
-  drawChips[0]=()->{chips.removeAllViews();for(int i=0;i<GENRES.length;i++){int id=GENRES[i][0];TextView c=chip(GENRE_NAMES[i],genre[0]==id,()->{genre[0]=genre[0]==id?0:id;drawChips[0].run();reset.run();});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(38));lp.rightMargin=dp(8);chips.addView(c,lp);}};
+  // Кнопка «Фильтры» и выбранное рядом с ней; нажатие на выбранное снимает его.
+  drawChips[0]=()->{
+   boolean focused=chips.hasFocus();chips.removeAllViews();List<SearchFilters.Tag> tags=filters.tags();
+   List<TextView> all=new ArrayList<>();all.add(chip("≡  Фильтры"+(tags.isEmpty()?"":"  "+tags.size()),false,()->SearchFilters.open(this,filters,n->{filters=n;drawChips[0].run();reset.run();})));
+   for(SearchFilters.Tag t:tags){TextView c=chip(t.title+"  ✕",true,()->{t.remove.run();drawChips[0].run();reset.run();});c.setContentDescription("Убрать фильтр «"+t.title+"»");all.add(c);}
+   for(TextView c:all){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(38));lp.rightMargin=dp(8);chips.addView(c,lp);}
+   if(focused&&tv)all.get(0).requestFocus();
+  };
   drawChips[0].run();
   search.setOnEditorActionListener((v,id,e)->{if(id==EditorInfo.IME_ACTION_SEARCH||(e!=null&&e.getKeyCode()==KeyEvent.KEYCODE_ENTER)){query[0]=search.getText().toString().trim();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);reset.run();return true;}return false;});
   if(!tv)search.addTextChangedListener(new android.text.TextWatcher(){Runnable pending;public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}
@@ -534,7 +544,6 @@ public class MainActivity extends Activity {
   reset.run();
   if(tv)search.post(search::requestFocus);
  }
- static int indexOfGenre(int id){for(int i=0;i<GENRES.length;i++)if(GENRES[i][0]==id)return i;return 0;}
  // Общий поиск: под строкой — манга MangaLib и комиксы Com-X полками и поиск на Шикимори. Ссылка Шикимори сразу открывает тайтл.
  // req — номер запроса аниме: ответ устаревшего запроса (пользователь печатает дальше) не рисуется.
  void searchExtras(LinearLayout extra,String q,int req,int[] request){
@@ -1224,7 +1233,7 @@ public class MainActivity extends Activity {
  // Неудачная подгрузка серий не повторяется при каждой перерисовке главной — не чаще раза в час.
  static final Map<Integer,Long> unknownTried=new java.util.concurrent.ConcurrentHashMap<>();
  final Runnable shikiListener=this::shikiChanged,yoruListener=()->{if(active&&current==null)refresh();};
- @Override protected void onDestroy(){stopTicker();io.shutdownNow();
+ @Override protected void onDestroy(){stopTicker();handler.removeCallbacksAndMessages(null);io.shutdownNow();
   if(Shikimori.listener==shikiListener)Shikimori.listener=null;if(Yoru.listener==yoruListener)Yoru.listener=null;Manga.Comx.detach(this);
   super.onDestroy();}
 }

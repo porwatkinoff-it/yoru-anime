@@ -9,6 +9,7 @@ import * as Sh from './shiki.js';
 import * as F from './fillers.js';
 import * as Imdb from './imdb.js';
 import { markHTML, markAttrs } from './marks.js';
+import * as Fl from './filters.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
@@ -19,6 +20,8 @@ const icon = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   left: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   right: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+  filter: '<svg viewBox="0 0 24 24"><path d="M4 7h16M7.5 12h9M10.5 17h3"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   ok: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>'
@@ -221,19 +224,20 @@ function bindArrows(root) {
   });
 }
 // ---------- Поиск ----------
-const GENRES = [[1, 'Экшен'], [2, 'Приключения'], [4, 'Комедия'], [8, 'Драма'], [10, 'Фэнтези'], [22, 'Романтика'], [24, 'Фантастика'], [36, 'Повседневность'], [62, 'Исекай'], [7, 'Детектив'], [37, 'Сверхъестественное'], [23, 'Школа'], [30, 'Спорт'], [18, 'Меха'], [40, 'Психологическое'], [41, 'Триллер'], [13, 'Исторический'], [19, 'Музыка'], [63, 'Злодейка'], [76, 'Гурман']];
 function Search(r, alive) {
-  r.query ??= ''; r.genre ??= 0;
+  r.query ??= ''; r.filters ??= Fl.empty();
   const page = document.createElement('div'); page.className = 'page'; main.append(page);
   const manga = Mg.available();
   page.innerHTML = `<div class="page-head"><h1>Поиск</h1></div>
     <label class="search-box">${icon.search}<input type="search" placeholder="${manga ? 'Аниме, манга или ссылка Шикимори' : 'Название аниме или ссылка Шикимори'}" value="${esc(r.query)}" spellcheck="false"><span class="spinner small" hidden></span></label>
-    <div class="chips">${GENRES.map(([id, t]) => `<button class="chip ${r.genre === id ? 'on' : ''}" data-genre="${id}">${t}</button>`).join('')}</div>
+    <div class="chips" id="filter-bar"></div>
     <div id="m-results"></div><div id="results"></div>`;
   const input = $('input', page), out = $('#results', page), mOut = $('#m-results', page), spin = $('.search-box .spinner', page);
   let items = [], offset = 0, done = false, busy = false, gen = 0, q = '', note = '';
-  const params = () => q ? { query: q } : r.genre ? { genres: r.genre } : { isAiring: 1 };
-  const heading = () => note || (q ? 'Аниме' : r.genre ? GENRES.find(g => g[0] === r.genre)[1] : 'Сейчас выходят');
+  // С текстом ищем по названию и отбираем найденное сами: вместе с chips сервер текст не учитывает.
+  const local = () => !!q && Fl.active(r.filters);
+  const params = () => local() ? { query: q, fields: D.CARD_FIELDS + ',type,isAiring' } : q ? { query: q } : Fl.active(r.filters) ? Fl.params(r.filters) : { isAiring: 1 };
+  const heading = () => note || (q ? 'Аниме' : Fl.active(r.filters) ? Fl.title(r.filters) : 'Сейчас выходят');
   // Манга по тому же запросу — строкой над аниме (MangaLib; Com-X — во вкладке «Манга»).
   async function loadManga(g, text) {
     mOut.innerHTML = '';
@@ -264,20 +268,46 @@ function Search(r, alive) {
     if (busy && !reset || done) return;
     const g = gen; busy = true;
     try {
-      const more = await D.shelf(params(), offset);
+      const pick = local(), found = await D.shelf(params(), offset, pick ? 100 : 24);
       if (g !== gen || !alive()) return;
+      const more = pick ? found.filter(i => Fl.matches(r.filters, i.raw)) : found;
       // Следующую страницу дописываем в конец сетки: уже показанные карточки и обложки не перерисовываются.
       const seen = new Set(items.map(i => i.id)), fresh = more.filter(m => !seen.has(m.id) && seen.add(m.id));
       const grid = offset ? $('.grid', out) : null;
-      items.push(...fresh); offset += 24; done = more.length < 24;
+      items.push(...fresh); offset += 24; done = pick || more.length < 24;
       if (grid) grid.insertAdjacentHTML('beforeend', fresh.map(it => card(it)).join(''));
-      else out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${esc(heading())}</div><div class="grid">${items.map(it => card(it)).join('')}</div>` : `<div class="state"><div><b>${manga ? 'Аниме не нашлось' : 'Ничего не нашлось'}</b>Попробуйте другое название — можно по-русски, по-английски или ромадзи.</div></div>`;
+      else out.innerHTML = items.length ? `<div class="section-title" style="margin-top:0">${esc(heading())}</div><div class="grid">${items.map(it => card(it)).join('')}</div>` : `<div class="state"><div><b>${manga ? 'Аниме не нашлось' : 'Ничего не нашлось'}</b>${Fl.active(r.filters) ? 'Попробуйте убрать часть фильтров.' : 'Попробуйте другое название — можно по-русски, по-английски или ромадзи.'}</div></div>`;
     } catch (e) { if (g === gen && alive()) { out.innerHTML = errorState(e.message); $('[data-retry]', out).onclick = () => load(true); } }
     finally { if (g === gen) busy = false; }
   }
   let t;
   input.addEventListener('input', () => { r.query = input.value; clearTimeout(t); t = setTimeout(() => load(true), 350); });
-  page.addEventListener('click', e => { const c = e.target.closest('[data-genre]'); if (!c) return; const id = +c.dataset.genre; r.genre = r.genre === id ? 0 : id; page.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', +x.dataset.genre === r.genre)); if (r.genre) { r.query = ''; input.value = ''; } load(true); });
+  // Кнопка «Фильтры» и выбранное рядом с ней; нажатие на выбранное снимает его.
+  const bar = $('#filter-bar', page);
+  const drawBar = () => {
+    const tags = Fl.tags(r.filters);
+    bar.innerHTML = `<button class="chip" data-filters>${icon.filter}Фильтры${tags.length ? `<span class="count">${tags.length}</span>` : ''}</button>` +
+      tags.map(t => `<button class="chip on" data-drop="${t.group}" data-value="${t.value}" aria-label="Убрать фильтр «${t.title}»">${t.title}${icon.close}</button>`).join('');
+  };
+  const apply = f => { r.filters = f; drawBar(); load(true); };
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.drop) { const f = Fl.copy(r.filters); Fl.toggle(f, b.dataset.drop, b.dataset.value); return apply(f); }
+    let draft = Fl.copy(r.filters);
+    const m = modal(`<h3>Фильтры</h3><div class="filters"></div><div class="actions"><button class="btn primary" data-show>Показать</button><button class="btn" data-reset>Сбросить</button><button class="btn" data-close>Закрыть</button></div>`);
+    const form = $('.filters', m.el), reset = $('[data-reset]', m.el);
+    const draw = () => { form.innerHTML = Fl.formHTML(draft); reset.disabled = !Fl.active(draft); };
+    form.addEventListener('click', e => {
+      const c = e.target.closest('[data-group]'); if (!c) return;
+      Fl.toggle(draft, c.dataset.group, c.dataset.value); draw();
+      $(`[data-group="${c.dataset.group}"][data-value="${c.dataset.value}"]`, form).focus();
+    });
+    reset.onclick = () => { draft = Fl.empty(); draw(); };
+    $('[data-close]', m.el).onclick = m.close;
+    $('[data-show]', m.el).onclick = () => { m.close(); apply(draft); };
+    draw();
+  });
+  drawBar();
   bindArrows(page);
   const onScroll = () => { if (!alive()) return main.removeEventListener('scroll', onScroll); if (main.scrollTop + main.clientHeight > main.scrollHeight - 600) load(false); };
   main.addEventListener('scroll', onScroll, { passive: true });
