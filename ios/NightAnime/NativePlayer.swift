@@ -60,9 +60,9 @@ final class PlayerController: UIViewController {
     var phoneRow: Bool { traitCollection.horizontalSizeClass == .compact }
     weak var skipButton: UIButton?
     func updateWideTitles() {
-        setTitle(skipButton, phoneRow ? "Опенинг" : "Пропустить опенинг", "Опенинг")
+        setTitle(skipButton, phoneRow ? L("Опенинг") : L("Пропустить опенинг"), L("Опенинг"))
         let r = engine?.rate ?? 1
-        setTitle(speedButton, phoneRow ? rateText(r) : "Скорость " + rateText(r), rateText(r))
+        setTitle(speedButton, phoneRow ? rateText(r) : L("Скорость ") + rateText(r), rateText(r))
     }
     var buttonTitles: [ObjectIdentifier: (wide: String, compact: String)] = [:]
     func setTitle(_ b: UIButton?, _ wide: String, _ compact: String) {
@@ -150,7 +150,7 @@ final class PlayerController: UIViewController {
 
         // Верх: закрыть, название аниме и серия.
         // Если закрытие уже идёт, а экран всё ещё висит, — убираем его принудительно, из плеера всегда можно выйти.
-        let close = iconButton("chevron.left", size: 22, label: "Закрыть") { [weak self] in guard let self else { return }; if self.isClosing { self.forceDismiss() } else { self.closePlayer() } }
+        let close = iconButton("chevron.left", size: 22, label: L("Закрыть")) { [weak self] in guard let self else { return }; if self.isClosing { self.forceDismiss() } else { self.closePlayer() } }
         let parts = playback.title.components(separatedBy: " · ")
         titleLabel.text = parts.count > 1 ? parts.dropLast().joined(separator: " · ") : playback.title
         episodeLabel.text = parts.count > 1 ? parts.last : nil
@@ -164,9 +164,9 @@ final class PlayerController: UIViewController {
             titles.leadingAnchor.constraint(greaterThanOrEqualTo: close.trailingAnchor, constant: 12), titles.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, multiplier: 0.7)])
 
         // Центр: −10, пауза, +10.
-        rewindButton = iconButton("gobackward.10", size: 34, label: "Назад на 10 секунд") { [weak self] in self?.seek(by: -10_000) }
-        playButton = iconButton("pause.fill", size: 50, label: "Пауза") { [weak self] in self?.playPause() }
-        forwardButton = iconButton("goforward.10", size: 34, label: "Вперёд на 10 секунд") { [weak self] in self?.seek(by: 10_000) }
+        rewindButton = iconButton("gobackward.10", size: 34, label: L("Назад на 10 секунд")) { [weak self] in self?.seek(by: -10_000) }
+        playButton = iconButton("pause.fill", size: 50, label: L("Пауза")) { [weak self] in self?.playPause() }
+        forwardButton = iconButton("goforward.10", size: 34, label: L("Вперёд на 10 секунд")) { [weak self] in self?.seek(by: 10_000) }
         let center = UIStackView(arrangedSubviews: [rewindButton, playButton, forwardButton]); center.axis = .horizontal; center.alignment = .center; center.spacing = 56
         center.translatesAutoresizingMaskIntoConstraints = false; chrome.addSubview(center)
         NSLayoutConstraint.activate([center.centerXAnchor.constraint(equalTo: chrome.centerXAnchor), center.centerYAnchor.constraint(equalTo: chrome.centerYAnchor)])
@@ -178,35 +178,35 @@ final class PlayerController: UIViewController {
         for l in [elapsedLabel, remainingLabel] { l.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold); l.textColor = .white; l.setContentHuggingPriority(.required, for: .horizontal); l.setContentCompressionResistancePriority(.required, for: .horizontal) }
         let progress = UIStackView(arrangedSubviews: [elapsedLabel, slider, remainingLabel]); progress.axis = .horizontal; progress.alignment = .center; progress.spacing = 12
 
-        speedButton = actionButton("gauge.with.needle", "Скорость 1×"); speedButton.showsMenuAsPrimaryAction = true
-        subButton = actionButton("captions.bubble", "Субтитры"); subButton.showsMenuAsPrimaryAction = true
+        speedButton = actionButton("gauge.with.needle", L("Скорость 1×")); speedButton.showsMenuAsPrimaryAction = true
+        subButton = actionButton("captions.bubble", L("Субтитры")); subButton.showsMenuAsPrimaryAction = true
         qualityButton = actionButton("sparkles.tv", label(playback.options[selected].height)); qualityButton.showsMenuAsPrimaryAction = true
-        qualityButton.menu = UIMenu(title: "Качество", children: playback.options.enumerated().map { i, v in UIAction(title: label(v.height)) { [weak self] _ in self?.switchQuality(i) } })
+        qualityButton.menu = UIMenu(title: L("Качество"), children: playback.options.enumerated().map { i, v in UIAction(title: label(v.height)) { [weak self] _ in self?.switchQuality(i) } })
         speedButton.menu = speedMenu()
         // Меню субтитров собирается в момент открытия, а не перестраивается дважды в секунду.
-        subButton.menu = UIMenu(title: "Субтитры", children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.subMenuItems() ?? []) }])
-        let skip = actionButton("forward.fill", "Пропустить опенинг") { [weak self] in self?.skipIntro() }
+        subButton.menu = UIMenu(title: L("Субтитры"), children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.subMenuItems() ?? []) }])
+        let skip = actionButton("forward.fill", L("Пропустить опенинг")) { [weak self] in self?.skipIntro() }
         var actions: [UIButton] = [skip, speedButton, subButton, qualityButton]
         skipButton = skip
-        setTitle(skip, phoneRow ? "Опенинг" : "Пропустить опенинг", "Опенинг"); setTitle(speedButton, phoneRow ? "1×" : "Скорость 1×", "1×")
-        setTitle(subButton, "Субтитры", "Субтитры"); setTitle(qualityButton, label(playback.options[selected].height), label(playback.options[selected].height))
-        let eb = actionButton("play.rectangle", "Плеер"); eb.showsMenuAsPrimaryAction = true; eb.accessibilityLabel = "Плеер"
-        eb.menu = UIMenu(title: "Плеер", children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.engineMenuItems() ?? []) }])
+        setTitle(skip, phoneRow ? L("Опенинг") : L("Пропустить опенинг"), L("Опенинг")); setTitle(speedButton, phoneRow ? "1×" : L("Скорость 1×"), "1×")
+        setTitle(subButton, L("Субтитры"), L("Субтитры")); setTitle(qualityButton, label(playback.options[selected].height), label(playback.options[selected].height))
+        let eb = actionButton("play.rectangle", L("Плеер")); eb.showsMenuAsPrimaryAction = true; eb.accessibilityLabel = L("Плеер")
+        eb.menu = UIMenu(title: L("Плеер"), children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.engineMenuItems() ?? []) }])
         engineButton = eb; actions.append(eb); updateEngineButton()
         // «Серии»: любая серия того же аниме; плеер закрывается, страница аниме включает её тем же переводом.
         if playback.episodes.count > 1 {
-            let b = actionButton("list.bullet", "Серии"); b.showsMenuAsPrimaryAction = true
-            b.menu = UIMenu(title: "Серии", children: playback.episodes.map { e in
+            let b = actionButton("list.bullet", L("Серии")); b.showsMenuAsPrimaryAction = true
+            b.menu = UIMenu(title: L("Серии"), children: playback.episodes.map { e in
                 let a = UIAction(title: e.title, state: e.id == playback.episodeId ? .on : .off) { [weak self] _ in
                     guard let self, e.id != self.playback.episodeId else { return }
                     PlayerController.picked = e.id; self.closePlayer(next: true)
                 }
-                if e.done && e.id != playback.episodeId { a.subtitle = "Просмотрено" }
+                if e.done && e.id != playback.episodeId { a.subtitle = L("Просмотрено") }
                 return a
             })
-            setTitle(b, "Серии", "Серии"); actions.append(b)
+            setTitle(b, L("Серии"), L("Серии")); actions.append(b)
         }
-        if playback.hasNext { let b = actionButton("forward.end.fill", "Следующая") { [weak self] in self?.closePlayer(next: true) }; b.accessibilityLabel = "Следующая серия"; setTitle(b, phoneRow ? "Далее" : "Следующая", "Далее"); nextButton = b; actions.append(b) }
+        if playback.hasNext { let b = actionButton("forward.end.fill", L("Следующая")) { [weak self] in self?.closePlayer(next: true) }; b.accessibilityLabel = L("Следующая серия"); setTitle(b, phoneRow ? L("Далее") : L("Следующая"), L("Далее")); nextButton = b; actions.append(b) }
         actionButtons = actions
         stateLabel.font = .systemFont(ofSize: 12, weight: .medium); stateLabel.textColor = UIColor(white: 1, alpha: 0.65)
         stateLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -218,7 +218,7 @@ final class PlayerController: UIViewController {
         NSLayoutConstraint.activate(bottomSides + [bottom.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6)])
 
         // «Следующая серия» на финальных титрах — видна и при скрытом управлении.
-        upNextButton = pillButton("Следующая серия") { [weak self] in self?.closePlayer(next: true) }
+        upNextButton = pillButton(L("Следующая серия")) { [weak self] in self?.closePlayer(next: true) }
         upNextButton.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(upNextButton)
         NSLayoutConstraint.activate([upNextButton.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -side), upNextButton.bottomAnchor.constraint(equalTo: bottom.topAnchor, constant: -14)])
 
@@ -245,9 +245,9 @@ final class PlayerController: UIViewController {
         if traitCollection.userInterfaceIdiom == .phone, let scene = view.window?.windowScene { setNeedsUpdateOfSupportedInterfaceOrientations(); scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
     }
     func thumb(_ d: CGFloat) -> UIImage { UIGraphicsImageRenderer(size: CGSize(width: d, height: d)).image { _ in UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: d, height: d)).fill() } }
-    func label(_ h: Int) -> String { h >= 2160 ? "4K UHD" : h > 0 ? "\(h)p" : "Авто" }
+    func label(_ h: Int) -> String { h >= 2160 ? "4K UHD" : h > 0 ? "\(h)p" : L("Авто") }
     func engineMenuItems() -> [UIMenuElement] {
-        [(false, "Системный (AVPlayer)"), (true, "VLC")].map { vlc, title in
+        [(false, L("Системный (AVPlayer)")), (true, "VLC")].map { vlc, title in
             UIAction(title: title, state: engine != nil && usingVLC == vlc ? .on : .off) { [weak self] _ in self?.switchEngine(vlc: vlc) }
         }
     }
@@ -255,12 +255,12 @@ final class PlayerController: UIViewController {
         Self.preferVLC = vlc
         guard let engine, usingVLC != vlc else { return }
         pendingTime = max(pendingTime, engine.timeMs); sourceIndex = 0
-        useEngine(vlc: vlc); start(); flash(vlc ? "Плеер VLC" : "Системный плеер")
+        useEngine(vlc: vlc); start(); flash(vlc ? L("Плеер VLC") : L("Системный плеер"))
     }
-    func updateEngineButton() { let t = engine == nil ? "Плеер" : usingVLC ? "VLC" : "AVPlayer"; setTitle(engineButton, t, t) }
-    func speedMenu() -> UIMenu { UIMenu(title: "Скорость", children: Self.rates.map { r in UIAction(title: rateText(r), state: abs((engine?.rate ?? 1) - r) < 0.01 ? .on : .off) { [weak self] _ in self?.setRate(r) } }) }
-    func rateText(_ r: Float) -> String { (r == 1 ? "1" : String(format: "%g", r).replacingOccurrences(of: ".", with: ",")) + "×" }
-    func setRate(_ r: Float) { engine?.rate = r; updateNowPlaying(); setTitle(speedButton, phoneRow ? rateText(r) : "Скорость " + rateText(r), rateText(r)); speedButton.menu = speedMenu(); scheduleHide() }
+    func updateEngineButton() { let t = engine == nil ? L("Плеер") : usingVLC ? "VLC" : "AVPlayer"; setTitle(engineButton, t, t) }
+    func speedMenu() -> UIMenu { UIMenu(title: L("Скорость"), children: Self.rates.map { r in UIAction(title: rateText(r), state: abs((engine?.rate ?? 1) - r) < 0.01 ? .on : .off) { [weak self] _ in self?.setRate(r) } }) }
+    func rateText(_ r: Float) -> String { (r == 1 ? "1" : Lang.decimal(String(format: "%g", r))) + "×" }
+    func setRate(_ r: Float) { engine?.rate = r; updateNowPlaying(); setTitle(speedButton, phoneRow ? rateText(r) : L("Скорость ") + rateText(r), rateText(r)); speedButton.menu = speedMenu(); scheduleHide() }
 
     // MARK: Playback
     func prepare() async {
@@ -270,17 +270,17 @@ final class PlayerController: UIViewController {
                 if url.isFileURL { data = try Data(contentsOf: url) } else {
                     var req = URLRequest(url: url); req.setValue("NightAnime/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
                     let (d, response) = try await URLSession(configuration: .ephemeral).data(for: req)
-                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: "Субтитры недоступны") }; data = d
+                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: L("Субтитры недоступны")) }; data = d
                 }
-                guard data.count < 8_000_000, let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251), text.contains("[Events]") || text.contains("-->") else { throw APIError(message: "Не удалось прочитать субтитры") }
+                guard data.count < 8_000_000, let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251), text.contains("[Events]") || text.contains("-->") else { throw APIError(message: L("Не удалось прочитать субтитры")) }
                 let ext = text.contains("[Events]") ? "ass" : text.hasPrefix("WEBVTT") ? "vtt" : "srt"
                 let file = FileManager.default.temporaryDirectory.appendingPathComponent("night-sub-\(UUID().uuidString).\(ext)")
                 try text.write(to: file, atomically: true, encoding: .utf8); subtitleFile = file
                 // Для AVPlayer субтитры разбираются заранее и рисуются самим приложением; файл нужен запасному VLC.
                 let script = await Task.detached(priority: .userInitiated) { SubtitleScript.parse(text) }.value
-                guard let script else { throw APIError(message: "Не удалось прочитать субтитры") }
+                guard let script else { throw APIError(message: L("Не удалось прочитать субтитры")) }
                 subtitles = SubtitleRenderer(script)
-            } catch { showError("Субтитры не загрузились. Повторите запуск или выберите другой перевод."); return }
+            } catch { showError(L("Субтитры не загрузились. Повторите запуск или выберите другой перевод.")); return }
         }
         guard !isClosing else { return }
         useEngine(vlc: Self.preferVLC)
@@ -294,7 +294,7 @@ final class PlayerController: UIViewController {
         let rate = engine?.rate ?? 1
         usingVLC = vlc
         #if DEBUG
-        NSLog("YoruPlayer: движок %@", vlc ? "VLC" : "AVPlayer")
+        NSLog(L("YoruPlayer: движок %@"), vlc ? "VLC" : "AVPlayer")
         #endif
         if vlc { engine = VLCEngine(subtitleFile: subtitleFile) }
         else {
@@ -327,23 +327,23 @@ final class PlayerController: UIViewController {
         if usingVLC == preferred && !engine.failureIsNetwork { useEngine(vlc: !preferred); start() }
         else if sourceIndex < alternatives { sourceIndex += 1; useEngine(vlc: preferred); start() }
         else if usingVLC == preferred { useEngine(vlc: !preferred); start() }
-        else { showError("Не удалось воспроизвести этот источник. Выберите другой перевод или качество.") }
+        else { showError(L("Не удалось воспроизвести этот источник. Выберите другой перевод или качество.")) }
     }
     func switchQuality(_ i: Int) {
         selected = i; sourceIndex = 0; setTitle(qualityButton, label(playback.options[i].height), label(playback.options[i].height))
         guard let engine else { return } // субтитры ещё грузятся — серия стартует сразу с выбранным качеством
         pendingTime = engine.timeMs; useEngine(vlc: Self.preferVLC); start()
     }
-    func seek(by delta: Int32) { seek(to: (engine?.timeMs ?? 0) + delta); flash(delta > 0 ? "+10 с" : "−10 с") }
+    func seek(by delta: Int32) { seek(to: (engine?.timeMs ?? 0) + delta); flash(delta > 0 ? L("+10 с") : L("−10 с")) }
     func seek(to position: Int32) {
         let length = engine?.lengthMs ?? 0
-        guard let engine, length > 0, engine.isSeekable else { stateLabel.text = "Перемотка будет доступна после загрузки"; return }
+        guard let engine, length > 0, engine.isSeekable else { stateLabel.text = L("Перемотка будет доступна после загрузки"); return }
         let target = max(0, min(length - 1000, position))
         resumed = true; pendingTime = 0; engine.seek(to: target)
         updateNowPlaying(at: target)
         HistoryState.savePosition(playback.key, Int(target)); scheduleHide()
     }
-    func skipIntro() { seek(to: (engine?.timeMs ?? 0) + Self.skipStep); flash("Опенинг пропущен") }
+    func skipIntro() { seek(to: (engine?.timeMs ?? 0) + Self.skipStep); flash(L("Опенинг пропущен")) }
     func flash(_ text: String) {
         seekHint.text = text; seekHint.layer.removeAllAnimations(); seekHint.alpha = 1
         UIView.animate(withDuration: 0.4, delay: 0.7, options: [.beginFromCurrentState]) { self.seekHint.alpha = 0 }
@@ -359,8 +359,8 @@ final class PlayerController: UIViewController {
         if busy != !loading.isHidden { loading.isHidden = !busy; if busy { loading.startAnimating() } else { loading.stopAnimating() } }
         // Экран не гаснет, пока серия идёт или грузится и пока идёт отсчёт до следующей; на паузе и после конца он засыпает как обычно.
         keepAwake(!errorShown && (countdown > 0 || (busy && !engine.failed) || (engine.isPlaying && !engine.isEnded)))
-        if !(stateLabel.text ?? "").hasPrefix("Перемотка") || ticks % 6 == 0 {
-            setText(stateLabel, engine.subtitlesReady ? "" : "Загрузка субтитров…")
+        if !(stateLabel.text ?? "").hasPrefix(L("Перемотка")) || ticks % 6 == 0 {
+            setText(stateLabel, engine.subtitlesReady ? "" : L("Загрузка субтитров…"))
         }
         if !chrome.isHidden { refreshChrome() }
         if reportedPlaying != engine.isPlaying || ticks % 10 == 0 { updateNowPlaying() }
@@ -380,7 +380,7 @@ final class PlayerController: UIViewController {
         if shownPlaying != playing {
             shownPlaying = playing
             playButton.configuration?.image = UIImage(systemName: playing ? "pause.fill" : "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 50, weight: .semibold))
-            playButton.accessibilityLabel = playing ? "Пауза" : "Продолжить"
+            playButton.accessibilityLabel = playing ? L("Пауза") : L("Продолжить")
         }
     }
     func setText(_ l: UILabel, _ s: String) { if l.text != s { l.text = s } }
@@ -402,24 +402,24 @@ final class PlayerController: UIViewController {
     }
     func startCountdown() {
         guard countdown == 0, !isClosing else { return }
-        countdown = 10; upNextButton.configuration?.title = "Следующая серия · \(countdown)"
+        countdown = 10; upNextButton.configuration?.title = L("Следующая серия · \(countdown)")
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
             guard let self, !self.isClosing, self.countdown > 0 else { t.invalidate(); return }
             self.countdown -= 1
-            if self.countdown <= 0 { t.invalidate(); self.closePlayer(next: true) } else { self.upNextButton.configuration?.title = "Следующая серия · \(self.countdown)" }
+            if self.countdown <= 0 { t.invalidate(); self.closePlayer(next: true) } else { self.upNextButton.configuration?.title = L("Следующая серия · \(self.countdown)") }
         }
     }
-    func cancelCountdown() { guard countdown > 0 else { return }; countdown = 0; countdownTimer?.invalidate(); upNextButton.configuration?.title = "Следующая серия" }
+    func cancelCountdown() { guard countdown > 0 else { return }; countdown = 0; countdownTimer?.invalidate(); upNextButton.configuration?.title = L("Следующая серия") }
     func clock(_ s: Int32) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60) }
     func subMenuItems() -> [UIMenuElement] {
         guard let engine else { return [] }
         var tracks = engine.subtitleTracks.map { t in UIAction(title: t.name, state: engine.subtitleTrack == t.id ? .on : .off) { [weak self] _ in self?.engine.subtitleTrack = t.id } }
-        if tracks.isEmpty { tracks = [UIAction(title: "Нет дорожек", attributes: .disabled) { _ in }] }
-        let delay = String(format: "%+.1f с", engine.subtitleDelay).replacingOccurrences(of: ".", with: ",")
-        let timing = UIMenu(title: "Задержка · \(delay)", options: .displayInline, children: [UIAction(title: "Раньше на 0,5 с") { [weak self] _ in self?.engine.subtitleDelay -= 0.5 }, UIAction(title: "Позже на 0,5 с") { [weak self] _ in self?.engine.subtitleDelay += 0.5 }, UIAction(title: "Сбросить задержку") { [weak self] _ in self?.engine.subtitleDelay = 0 }])
+        if tracks.isEmpty { tracks = [UIAction(title: L("Нет дорожек"), attributes: .disabled) { _ in }] }
+        let delay = Lang.decimal(String(format: L("%+.1f с"), engine.subtitleDelay))
+        let timing = UIMenu(title: L("Задержка · \(delay)"), options: .displayInline, children: [UIAction(title: L("Раньше на 0,5 с")) { [weak self] _ in self?.engine.subtitleDelay -= 0.5 }, UIAction(title: L("Позже на 0,5 с")) { [weak self] _ in self?.engine.subtitleDelay += 0.5 }, UIAction(title: L("Сбросить задержку")) { [weak self] _ in self?.engine.subtitleDelay = 0 }])
         return [UIMenu(options: .displayInline, children: tracks), timing]
     }
-    func showError(_ message: String) { guard presentedViewController == nil, !isClosing else { return }; engine?.pause(); errorShown = true; keepAwake(false); let alert = UIAlertController(title: "Yoru", message: message, preferredStyle: .alert); alert.addAction(UIAlertAction(title: "Закрыть", style: .default) { [weak self] _ in self?.closePlayer() }); present(alert, animated: true) }
+    func showError(_ message: String) { guard presentedViewController == nil, !isClosing else { return }; engine?.pause(); errorShown = true; keepAwake(false); let alert = UIAlertController(title: "Yoru", message: message, preferredStyle: .alert); alert.addAction(UIAlertAction(title: L("Закрыть"), style: .default) { [weak self] _ in self?.closePlayer() }); present(alert, animated: true) }
 
     // MARK: Chrome
     func showPanel() { hideWork?.cancel(); guard chrome.alpha < 1 else { return }; chrome.isHidden = false; refreshChrome(); UIView.animate(withDuration: 0.2) { self.chrome.alpha = 1 } }

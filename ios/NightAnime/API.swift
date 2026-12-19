@@ -19,36 +19,38 @@ struct AnimeItem: Identifiable, Hashable {
     init(_ value: [String: Any]) {
         id = (value["id"] as? NSNumber)?.intValue ?? 0
         let titles = value["titles"] as? [String: String] ?? [:]
-        title = titles["ru"] ?? titles["romaji"] ?? value["title"] as? String ?? "Аниме"
+        title = Lang.title(titles) ?? value["title"] as? String ?? L("Аниме")
         year = (value["year"] as? NSNumber)?.intValue ?? 0
-        kind = value["typeTitle"] as? String ?? ""
+        kind = Lang.server(value["typeTitle"] as? String ?? "")
         subtitle = [kind.isEmpty ? nil : kind, year > 0 ? "\(year)" : nil].compactMap { $0 }.joined(separator: " · ")
         poster = value["posterUrl"] as? String ?? value["posterUrlSmall"] as? String ?? ""
         posterSmall = value["posterUrlSmall"] as? String ?? poster
-        season = value["season"] as? String ?? ""
+        season = Lang.server(value["season"] as? String ?? "")
         score = (value["myAnimeListScore"] as? NSNumber)?.doubleValue ?? 0
         // Записи истории из старых версий (и с устройств на старых версиях) приходят без myAnimeListId — номер берём
         // из того, что это устройство запомнило, открывая карточку аниме. Он хранится локально и не синхронизируется.
         let mal = (value["myAnimeListId"] as? NSNumber)?.intValue ?? 0
         malId = mal > 0 ? mal : UserDefaults.standard.integer(forKey: "mal-\(id)")
-        genres = (value["genres"] as? [[String: Any]] ?? []).compactMap { g in (g["id"] as? NSNumber).map { Genre(id: $0.intValue, title: g["title"] as? String ?? "") } }
+        genres = (value["genres"] as? [[String: Any]] ?? []).compactMap { g in (g["id"] as? NSNumber).map { Genre(id: $0.intValue, title: Lang.server(g["title"] as? String ?? "")) } }
         // Описания с Шикимори размечены BB-кодами вида [character=1]Имя[/character] — оставляем только текст.
         let text = (value["descriptions"] as? [[String: Any]] ?? []).compactMap { $0["value"] as? String }.first ?? ""
         summary = text.replacingOccurrences(of: "\\[[^\\]]*\\]", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
         raw = (try? JSONSerialization.data(withJSONObject: value)) ?? Data()
     }
     var object: [String: Any] { (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] ?? [:] }
-    var scoreText: String { score > 0 ? String(format: "%.1f", score).replacingOccurrences(of: ".", with: ",") : "" }
+    var scoreText: String { score > 0 ? Lang.decimal(String(format: "%.1f", score)) : "" }
     static func == (a: AnimeItem, b: AnimeItem) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
 }
 struct Season: Identifiable { let id: Int; let label: String; let current: Bool; let item: AnimeItem }
 struct Genre: Hashable, Identifiable { let id: Int; let title: String }
 struct Episode: Identifiable, Hashable {
-    let id: Int; let title: String; let number: Double; let uploaded: Date?; let trailer: Bool; let kind: String
+    let id: Int; let rawTitle: String; let number: Double; let uploaded: Date?; let trailer: Bool; let kind: String
+    // rawTitle — как прислал сайт: он уходит в историю и загрузки, общие для устройств с разными языками.
+    var title: String { Lang.server(rawTitle) }
     init(_ d: [String: Any]) {
         kind = d["episodeType"] as? String ?? ""; trailer = kind == "preview"
-        id = (d["id"] as? NSNumber)?.intValue ?? 0; title = d["episodeFull"] as? String ?? "Серия"; number = (d["episodeInt"] as? NSNumber)?.doubleValue ?? 0
+        id = (d["id"] as? NSNumber)?.intValue ?? 0; rawTitle = d["episodeFull"] as? String ?? "Серия"; number = (d["episodeInt"] as? NSNumber)?.doubleValue ?? 0
         uploaded = (d["firstUploadedDateTime"] as? String).flatMap { Episode.dates.date(from: $0) }
     }
     // «Серии» без трейлеров и спецвыпусков (SP): только они считаются в «Серии · N» и в досмотренности.
@@ -66,8 +68,8 @@ struct Translation: Identifiable {
     let bd: Bool
     // Русские субтитры, русская озвучка и оригинал — основные; остальные языки прячутся в «Другие языки».
     var main: Bool { ["subRu", "voiceRu", "raw"].contains(kind) }
-    static let groups = ["subRu": "Русские субтитры", "voiceRu": "Русская озвучка", "raw": "Оригинал", "subEn": "Английские субтитры", "subJa": "Японские субтитры",
-                         "subUk": "Украинские субтитры", "voiceEn": "Английская озвучка", "voiceJa": "Японская озвучка", "voiceUk": "Украинская озвучка"]
+    static let groups = ["subRu": L("Русские субтитры"), "voiceRu": L("Русская озвучка"), "raw": L("Оригинал"), "subEn": L("Английские субтитры"), "subJa": L("Японские субтитры"),
+                         "subUk": L("Украинские субтитры"), "voiceEn": L("Английская озвучка"), "voiceJa": L("Японская озвучка"), "voiceUk": L("Украинская озвучка")]
     init(_ d: [String: Any]) {
         id = (d["id"] as? NSNumber)?.intValue ?? 0
         kind = d["type"] as? String ?? ""
@@ -75,7 +77,7 @@ struct Translation: Identifiable {
         height = (d["height"] as? NSNumber)?.intValue ?? 0
         priority = (d["priority"] as? NSNumber)?.intValue ?? 0
         bd = d["qualityType"] as? String == "bd"
-        group = Translation.groups[kind] ?? (kind.hasPrefix("sub") ? "Субтитры на другом языке" : kind.hasPrefix("voice") ? "Озвучка на другом языке" : "Оригинал")
+        group = Translation.groups[kind] ?? (kind.hasPrefix("sub") ? L("Субтитры на другом языке") : kind.hasPrefix("voice") ? L("Озвучка на другом языке") : L("Оригинал"))
         // Сайт иногда пишет в авторах «- Opus 2.0» или пустую строку — чистим.
         let authors = (d["authorsSummary"] as? String ?? (d["authorsList"] as? [String])?.joined(separator: ", ") ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " -–"))
         name = authors == "Original" ? "" : authors
@@ -121,7 +123,7 @@ enum Vault {
     @Published var token = Vault.get()
     @Published var favorites: [AnimeItem] = []
     @Published var history: [AnimeItem] = []
-    @Published var account = "Войти"
+    @Published var account = L("Войти")
     // Подписка Anime 365 из /api/me: isPremium и premiumUntil.
     @Published var premium: Bool?
     @Published var premiumUntil: Date?
@@ -152,26 +154,26 @@ enum Vault {
     func watched(_ item: AnimeItem) { history.removeAll { $0.id == item.id }; history.insert(item, at: 0); history = Array(history.prefix(50)); save("history", history) }
     func request(_ path: String, _ params: [String: String] = [:], authenticated: Bool = false) async throws -> Any {
         var c = URLComponents(string: base + "/api/" + path)!
-        var p = params; if authenticated { guard !token.isEmpty else { throw APIError(message: "Войдите в аккаунт Anime 365") }; p["access_token"] = token }
+        var p = params; if authenticated { guard !token.isEmpty else { throw APIError(message: L("Войдите в аккаунт Anime 365")) }; p["access_token"] = token }
         c.queryItems = (c.queryItems ?? []) + p.map { URLQueryItem(name: $0.key, value: $0.value) }
         var r = URLRequest(url: c.url!); r.setValue("NightAnime/1.0 (iOS)", forHTTPHeaderField: "User-Agent"); r.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await fetchAPI(r, retryInterrupted: path == "series" && !authenticated)
         let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        if let e = j?["error"] as? [String: Any] { throw APIError(message: e["message"] as? String ?? "Ошибка Anime 365") }
-        if response.statusCode == 429 { throw APIError(message: "Anime 365 ограничил частоту запросов. Повторите чуть позже.") }
+        if let e = j?["error"] as? [String: Any] { throw APIError(message: e["message"] as? String ?? L("Ошибка Anime 365")) }
+        if response.statusCode == 429 { throw APIError(message: L("Anime 365 ограничил частоту запросов. Повторите чуть позже.")) }
         if !(200..<300).contains(response.statusCode) {
-            throw APIError(message: "Anime 365 ответил ошибкой HTTP \(response.statusCode).")
+            throw APIError(message: L("Anime 365 ответил ошибкой HTTP \(response.statusCode)."))
         }
         if response.url?.path == "/users/login" {
-            throw APIError(message: "Anime 365 перенаправил запрос приложения на страницу входа.")
+            throw APIError(message: L("Anime 365 перенаправил запрос приложения на страницу входа."))
         }
-        guard let j else { throw APIError(message: "Anime 365 вернул ответ в неверном формате. Повторите позже.") }
-        guard let result = j["data"] else { throw APIError(message: "Пустой ответ Anime 365") }; return result
+        guard let j else { throw APIError(message: L("Anime 365 вернул ответ в неверном формате. Повторите позже.")) }
+        guard let result = j["data"] else { throw APIError(message: L("Пустой ответ Anime 365")) }; return result
     }
     private func fetchAPI(_ request: URLRequest, retryInterrupted: Bool) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw APIError(message: "Не удалось прочитать ответ Anime 365.") }
+            guard let http = response as? HTTPURLResponse else { throw APIError(message: L("Не удалось прочитать ответ Anime 365.")) }
             return (data, http)
         } catch let error as URLError {
             if error.code == .cancelled { throw error }
@@ -181,40 +183,40 @@ enum Vault {
             }
             switch error.code {
             case .dataNotAllowed:
-                throw APIError(message: "Сотовые данные для Yoru недоступны. Проверьте «Настройки → Сотовая связь» или подключитесь к Wi-Fi.")
+                throw APIError(message: L("Сотовые данные для Yoru недоступны. Проверьте «Настройки → Сотовая связь» или подключитесь к Wi-Fi."))
             case .notConnectedToInternet:
-                throw APIError(message: "У Yoru нет доступа к интернету. Проверьте Wi-Fi или разрешение на сотовые данные для приложения.")
+                throw APIError(message: L("У Yoru нет доступа к интернету. Проверьте Wi-Fi или разрешение на сотовые данные для приложения."))
             case .cannotFindHost, .dnsLookupFailed:
-                throw APIError(message: "Текущая сеть не находит адрес Anime 365 (DNS).")
+                throw APIError(message: L("Текущая сеть не находит адрес Anime 365 (DNS)."))
             case .timedOut:
-                throw APIError(message: "Anime 365 не ответил вовремя. Попробуйте ещё раз.")
+                throw APIError(message: L("Anime 365 не ответил вовремя. Попробуйте ещё раз."))
             case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
                  .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .appTransportSecurityRequiresSecureConnection:
-                throw APIError(message: "Не удалось установить защищённое соединение с Anime 365.")
+                throw APIError(message: L("Не удалось установить защищённое соединение с Anime 365."))
             default:
-                throw APIError(message: "Не удалось подключиться к Anime 365 (код сети \(error.errorCode)).")
+                throw APIError(message: L("Не удалось подключиться к Anime 365 (код сети \(error.errorCode))."))
             }
         }
     }
     func login(_ email: String, _ password: String, _ app: String) async throws {
         let d = try await request("login", ["email": email, "password": password, "app": app]) as? [String: Any]
-        guard let t = d?["access_token"] as? String, !t.isEmpty else { throw APIError(message: "Не удалось выполнить вход") }
+        guard let t = d?["access_token"] as? String, !t.isEmpty else { throw APIError(message: L("Не удалось выполнить вход")) }
         token = t; Vault.save(t); YoruAccount.shared.vaultChanged("anime365"); await refreshAccount()
     }
     func refreshAccount() async {
         guard !token.isEmpty, let d = try? await request("me", authenticated: true) as? [String: Any] else { return }
-        account = d["name"] as? String ?? "Аккаунт"
+        account = d["name"] as? String ?? L("Аккаунт")
         premium = (d["isPremium"] as? NSNumber)?.boolValue ?? (d["isPremium"] as? Bool)
         premiumUntil = (d["premiumUntil"] as? String).flatMap { Episode.dates.date(from: $0) }
     }
-    func logout() { token = ""; account = "Войти"; premium = nil; premiumUntil = nil; Vault.save("") }
+    func logout() { token = ""; account = L("Войти"); premium = nil; premiumUntil = nil; Vault.save("") }
     // Образец для проверки серверов: последняя включённая серия (её ссылка 720p или ближайшая).
     func serverSample() async throws -> URL {
-        guard let t = HistoryState.loadJSON("lp-translation") as? [String: Any], let id = (t["id"] as? NSNumber)?.intValue, id > 0 else { throw APIError(message: "Сначала включите любую серию — по ней проверяются серверы") }
+        guard let t = HistoryState.loadJSON("lp-translation") as? [String: Any], let id = (t["id"] as? NSNumber)?.intValue, id > 0 else { throw APIError(message: L("Сначала включите любую серию — по ней проверяются серверы")) }
         let d = try await embed(Translation(["id": id]))
         let streams = (d["stream"] as? [[String: Any]] ?? []).compactMap { o -> (Int, URL)? in guard let s = (o["urls"] as? [String])?.first, let u = makeURL(s) else { return nil }; return ((o["height"] as? NSNumber)?.intValue ?? 0, u) }
         Servers.remember(streams.map(\.1))
-        guard let pick = streams.min(by: { abs($0.0 - 720) < abs($1.0 - 720) }) else { throw APIError(message: "Сайт не дал ссылку на видео — проверьте подписку") }
+        guard let pick = streams.min(by: { abs($0.0 - 720) < abs($1.0 - 720) }) else { throw APIError(message: L("Сайт не дал ссылку на видео — проверьте подписку")) }
         return pick.1
     }
     func list(_ query: String, offset: Int = 0) async throws -> [AnimeItem] {
@@ -320,7 +322,7 @@ enum Vault {
         let sorted = order.filter { items[$0] != nil }.sorted { (years[$0] == 0 ? Int.max : years[$0]!, $0) < (years[$1] == 0 ? Int.max : years[$1]!, $1) }
         let result = sorted.enumerated().map { i, sid -> Season in
             let a = items[sid]!; let n = a.title.range(of: #"(\d+)\s*сезон"#, options: .regularExpression).map { String(a.title[$0]).components(separatedBy: CharacterSet.decimalDigits.inverted).joined() }
-            return Season(id: sid, label: n.map { "\($0) сезон" } ?? (i == 0 ? "1 сезон" : a.title), current: sid == current, item: a)
+            return Season(id: sid, label: n.map { L("\($0) сезон") } ?? (i == 0 ? L("1 сезон") : a.title), current: sid == current, item: a)
         }
         let out = result.count > 1 ? result : []
         // Тот же список подходит всем сезонам франшизы — переход между ними не ждёт сайт.
@@ -332,7 +334,7 @@ enum Vault {
     func schedule() async throws -> [(weekday: Int, items: [(AnimeItem, Episode)])] {
         var raw: [[String: Any]]
         #if DEBUG
-        if let dir = QA.value("--fixtures") { raw = Fixtures.items(dir).enumerated().map { i, item in var o = item.object; o["episodes"] = [["id": 1, "episodeFull": "\(i + 3) серия", "episodeInt": i + 3, "isActive": 1, "firstUploadedDateTime": Episode.dates.string(from: Date().addingTimeInterval(Double(-i) * 86400 * 1.3))]]; return o } } else { raw = [] }
+        if let dir = QA.value("--fixtures") { raw = Fixtures.items(dir).enumerated().map { i, item in var o = item.object; o["episodes"] = [["id": 1, "episodeFull": L("\(i + 3) серия"), "episodeInt": i + 3, "isActive": 1, "firstUploadedDateTime": Episode.dates.string(from: Date().addingTimeInterval(Double(-i) * 86400 * 1.3))]]; return o } } else { raw = [] }
         if QA.value("--fixtures") == nil { raw = try await request("series", ["isAiring": "1", "isActive": "1", "limit": "60", "fields": Self.cardFields + ",episodes"]) as? [[String: Any]] ?? [] }
         #else
         raw = try await request("series", ["isAiring": "1", "isActive": "1", "limit": "60", "fields": Self.cardFields + ",episodes"]) as? [[String: Any]] ?? []
@@ -353,9 +355,9 @@ enum Vault {
     func markDone(_ episode: Int) { UserDefaults.standard.set(true, forKey: "done-\(episode)"); objectWillChange.send() }
     func lastEpisodeTitle(_ item: AnimeItem) -> String? {
         let last = lastEpisode(item); guard last != 0 else { return nil }
-        if let o = HistoryState.loadJSON("lp-episode") as? [String: Any], (o["id"] as? NSNumber)?.intValue == last { return o["episodeFull"] as? String }
+        if let o = HistoryState.loadJSON("lp-episode") as? [String: Any], (o["id"] as? NSNumber)?.intValue == last { return (o["episodeFull"] as? String).map(Lang.server) }
         let saved = UserDefaults.standard.string(forKey: "eptitle-\(item.id)") ?? "", prefix = "\(last)|"
-        return saved.hasPrefix(prefix) ? String(saved.dropFirst(prefix.count)) : nil
+        return saved.hasPrefix(prefix) ? Lang.server(String(saved.dropFirst(prefix.count))) : nil
     }
     // Новые серии в избранном: count — сколько серий на сайте, known — сколько было при последнем открытии аниме.
     func hasNew(_ item: AnimeItem) -> Bool { let d = UserDefaults.standard; guard d.object(forKey: "known-\(item.id)") != nil else { return false }; return d.integer(forKey: "count-\(item.id)") > d.integer(forKey: "known-\(item.id)") }
@@ -400,7 +402,7 @@ enum Vault {
         watched(item)
         let defaults = UserDefaults.standard
         defaults.set(e.id, forKey: "last-\(item.id)"); defaults.set(t.signature, forKey: "tr-\(item.id)"); defaults.set(HistoryState.now(), forKey: "stamp-\(item.id)"); defaults.set("\(e.id)|\(e.title)", forKey: "eptitle-\(item.id)")
-        defaults.set(item.raw, forKey: "lp-item"); HistoryState.storeJSON(["id": e.id, "episodeFull": e.title, "episodeInt": e.number], "lp-episode")
+        defaults.set(item.raw, forKey: "lp-item"); HistoryState.storeJSON(["id": e.id, "episodeFull": e.rawTitle, "episodeInt": e.number], "lp-episode")
         HistoryState.storeJSON(["id": t.id, "type": t.kind, "authorsSummary": String(t.signature.split(separator: "|", maxSplits: 1).last ?? "")], "lp-translation"); defaults.set(HistoryState.now(), forKey: "lp-t")
     }
     func playback(_ t: Translation, _ e: Episode, _ item: AnimeItem) async throws -> Playback {
@@ -421,10 +423,10 @@ enum Vault {
                 else { options.append(VideoOption(id: "direct-\(h)", url: u, height: h)) }
             }
         }
-        guard !options.isEmpty else { throw APIError(message: "Сайт не вернул видео для этого перевода. Проверьте подписку или выберите другой перевод.") }
+        guard !options.isEmpty else { throw APIError(message: L("Сайт не вернул видео для этого перевода. Проверьте подписку или выберите другой перевод.")) }
         options.sort { $0.height > $1.height }
         let sub = (d["subtitlesUrl"] as? String).flatMap(makeURL)
-        if t.kind.hasPrefix("sub") && sub == nil { throw APIError(message: "Для этого перевода нет ссылки на субтитры. Выберите другой перевод.") }
+        if t.kind.hasPrefix("sub") && sub == nil { throw APIError(message: L("Для этого перевода нет ссылки на субтитры. Выберите другой перевод.")) }
         remember(t, e, item)
         return Playback(options: options, subtitles: sub, title: "\(item.title) · \(e.title)", key: "position-\(t.id)", episodeId: e.id, poster: item.poster)
     }
@@ -447,7 +449,7 @@ enum Fixtures {
         o["descriptions"] = [["source": "qa", "value": "Конец девятнадцатого века. Посреди Америки начинается скачка через весь континент, и [character=1]герой[/character] отправляется в путь, чтобы узнать, кто он на самом деле. Длинное описание проверяет, как текст сворачивается до трёх строк и раскрывается по нажатию «Ещё»."]]
         return AnimeItem(o)
     }
-    static func episodes() -> [Episode] { (1...12).map { Episode(["id": 7000 + $0, "episodeFull": "ONA \($0) серия", "episodeInt": $0]) } }
+    static func episodes() -> [Episode] { (1...12).map { Episode(["id": 7000 + $0, "episodeFull": L("ONA \($0) серия"), "episodeInt": $0]) } }
 }
 extension Array {
     // Одинаковый «случайный» порядок для одной и той же полки — чтобы тестовые полки отличались.
@@ -456,7 +458,7 @@ extension Array {
 struct SeededGenerator: RandomNumberGenerator { var state: UInt64; init(seed: UInt64) { state = seed | 1 }; mutating func next() -> UInt64 { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return state } }
 extension Fixtures {
     static func translations() -> [Translation] {
-        let raw = [("subRu", "AniLibria"), ("subRu", "AniLibria"), ("subRu", "Crunchyroll, Wakanim, AniMedia, Shiza Project и ещё пять команд переводчиков"), ("voiceRu", "Студийная банда"), ("voiceRu", "AniLibria"), ("raw", ""), ("raw", "Original"), ("subJa", ""), ("subJa", "Netflix"), ("voiceEn", "- Opus 2.0"), ("voiceOther", "")]
+        let raw = [("subRu", "AniLibria"), ("subRu", "AniLibria"), ("subRu", L("Crunchyroll, Wakanim, AniMedia, Shiza Project и ещё пять команд переводчиков")), ("voiceRu", L("Студийная банда")), ("voiceRu", "AniLibria"), ("raw", ""), ("raw", "Original"), ("subJa", ""), ("subJa", "Netflix"), ("voiceEn", "- Opus 2.0"), ("voiceOther", "")]
             .enumerated().map { i, v in Translation(["id": 8000 + i, "type": v.0, "authorsSummary": v.1, "height": i == 0 ? 2160 : 1080, "priority": 100 - i, "qualityType": i == 4 ? "bd" : "tv"]) }
         return Translation.clean(raw, remembered: "")
     }

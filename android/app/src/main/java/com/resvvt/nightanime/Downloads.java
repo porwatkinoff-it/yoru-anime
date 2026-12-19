@@ -18,7 +18,7 @@ final class Downloads {
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("downloads",0);}
  // «Наилучшее»: самое высокое качество, которое есть у перевода (4K, 1440p, 1080p…).
  static final int BEST=100000;
- static String label(int h){return h>=2160?"4K":h>0?h+"p":"Файл";}
+ static String label(int h){return h>=2160?"4K":h>0?h+"p":Lang.t("Файл");}
  static int quality(Context c){return prefs(c).getInt("quality",720);}
  static boolean wifiOnly(Context c){return prefs(c).getBoolean("wifi",true);}
  static boolean autoDelete(Context c){return prefs(c).getBoolean("autodelete",false);}
@@ -52,15 +52,15 @@ final class Downloads {
   if(list!=null)for(int i=0;i<list.length();i++){JSONObject o=list.getJSONObject(i);JSONArray u=o.optJSONArray("urls");if(u!=null&&u.length()>0)urls.put(o.optInt("height"),Api.absolute(u.getString(0)));}
   list=d.optJSONArray("download");
   if(urls.isEmpty()&&list!=null)for(int i=0;i<list.length();i++){JSONObject o=list.getJSONObject(i);if(!o.optString("url").isEmpty())urls.put(o.optInt("height"),Api.absolute(o.getString("url")));}
-  if(urls.isEmpty())throw new Exception("Сайт не дал ссылку для скачивания. Проверьте подписку или выберите другой перевод.");
+  if(urls.isEmpty())throw new Exception(Lang.t("Сайт не дал ссылку для скачивания. Проверьте подписку или выберите другой перевод."));
   // Лучшее качество не выше выбранного; если такого нет — самое низкое из доступных.
   Integer height=urls.floorKey(quality(c));if(height==null)height=urls.firstKey();
   String subs=d.optString("subtitlesUrl","");
-  if(tr.optString("type").startsWith("sub")&&subs.isEmpty()&&testUrl==null)throw new Exception("Для этого перевода сайт не дал субтитры. Выберите другой перевод.");
+  if(tr.optString("type").startsWith("sub")&&subs.isEmpty()&&testUrl==null)throw new Exception(Lang.t("Для этого перевода сайт не дал субтитры. Выберите другой перевод."));
   String subtitleFile="";
   if(!subs.isEmpty()){
    byte[] data=Api.download(Api.absolute(subs),8*1024*1024);String text=new String(data,"UTF-8");
-   if(!text.contains("[Events]")&&!text.contains("-->"))throw new Exception("Не удалось скачать субтитры. Повторите позже.");
+   if(!text.contains("[Events]")&&!text.contains("-->"))throw new Exception(Lang.t("Не удалось скачать субтитры. Повторите позже."));
    File f=new File(folder(c),ep.optInt("id")+(text.contains("[Events]")?".ass":text.startsWith("WEBVTT")?".vtt":".srt"));
    try(FileOutputStream out=new FileOutputStream(f)){out.write(data);}
    subtitleFile=f.getAbsolutePath();
@@ -77,7 +77,7 @@ final class Downloads {
   boolean wifi=wifiOnly(c);
   DownloadManager.Request r=new DownloadManager.Request(Uri.parse(record.optString("url")))
    .setDestinationUri(Uri.fromFile(file)).setAllowedOverMetered(!wifi).setAllowedOverRoaming(!wifi)
-   .setTitle(Api.title(record.optJSONObject("series"))+" · "+record.optJSONObject("episode").optString("episodeFull"))
+   .setTitle(Api.title(record.optJSONObject("series"))+" · "+Lang.episode(record.optJSONObject("episode")))
    .setDescription("Yoru")
    // Прогресс показывает одно общее уведомление Yoru (DownloadService); системные — только если наши уведомления выключены.
    .setNotificationVisibility(DownloadService.own(c)?DownloadManager.Request.VISIBILITY_HIDDEN:DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -97,7 +97,7 @@ final class Downloads {
 
  static Status status(Context c,JSONObject record){Map<Long,Status> m=statuses(c,record.optLong("dm"));Status s=m.get(record.optLong("dm"));return s!=null?s:fileStatus(c,record);}
  // Загрузчик уже забыл запись: смотрим на сам файл.
- static Status fileStatus(Context c,JSONObject record){Status s=new Status();File f=new File(folder(c),record.optInt("id")+".mp4");if(f.length()>0){s.state=DONE;s.bytes=s.total=f.length();}else{s.state=FAILED;s.error="Загрузка прервалась";}return s;}
+ static Status fileStatus(Context c,JSONObject record){Status s=new Status();File f=new File(folder(c),record.optInt("id")+".mp4");if(f.length()>0){s.state=DONE;s.bytes=s.total=f.length();}else{s.state=FAILED;s.error=Lang.t("Загрузка прервалась");}return s;}
  static Map<Long,Status> statuses(Context c,long... ids){
   Map<Long,Status> out=new HashMap<>();DownloadManager.Query q=new DownloadManager.Query();if(ids.length>0)q.setFilterById(ids);
   try(Cursor cur=manager(c).query(q)){
@@ -105,8 +105,8 @@ final class Downloads {
     Status s=new Status();int st=cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),reason=cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
     s.bytes=cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));s.total=cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
     if(st==DownloadManager.STATUS_SUCCESSFUL)s.state=DONE;
-    else if(st==DownloadManager.STATUS_FAILED){s.state=FAILED;s.error=reason==DownloadManager.ERROR_INSUFFICIENT_SPACE?"Не хватает места":reason==403||reason==401||reason==404||reason==410?"Ссылка устарела — нажмите, чтобы повторить":"Ошибка загрузки";}
-    else if(st==DownloadManager.STATUS_PAUSED){s.state=QUEUED;s.error=reason==DownloadManager.PAUSED_QUEUED_FOR_WIFI?"Ждёт Wi‑Fi":reason==DownloadManager.PAUSED_WAITING_FOR_NETWORK?"Ждёт сеть":"Пауза";}
+    else if(st==DownloadManager.STATUS_FAILED){s.state=FAILED;s.error=reason==DownloadManager.ERROR_INSUFFICIENT_SPACE?Lang.t("Не хватает места"):reason==403||reason==401||reason==404||reason==410?Lang.t("Ссылка устарела — нажмите, чтобы повторить"):Lang.t("Ошибка загрузки");}
+    else if(st==DownloadManager.STATUS_PAUSED){s.state=QUEUED;s.error=reason==DownloadManager.PAUSED_QUEUED_FOR_WIFI?Lang.t("Ждёт Wi‑Fi"):reason==DownloadManager.PAUSED_WAITING_FOR_NETWORK?Lang.t("Ждёт сеть"):Lang.t("Пауза");}
     else s.state=st==DownloadManager.STATUS_RUNNING?RUNNING:QUEUED;
     out.put(cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)),s);
    }
@@ -115,7 +115,7 @@ final class Downloads {
  }
  static long used(Context c){long n=0;File[] fs=folder(c).listFiles();if(fs!=null)for(File f:fs)n+=f.length();return n;}
  static long free(Context c){return folder(c).getUsableSpace();}
- static String size(long b){return b>=1L<<30?String.format(Locale.forLanguageTag("ru"),"%.1f ГБ",b/(double)(1L<<30)):b>=1L<<20?(b>>20)+" МБ":(b>>10)+" КБ";}
+ static String size(long b){return b>=1L<<30?String.format(Lang.locale(),Lang.t("%.1f ГБ"),b/(double)(1L<<30)):b>=1L<<20?Lang.t("{} МБ",(b>>20)):Lang.t("{} КБ",(b>>10));}
 
  // Интент плеера для скачанного файла: тот же ключ позиции, что и онлайн, — прогресс синхронизируется с ТВ.
  static Intent playIntent(Context c,JSONObject d,boolean hasNext){
@@ -125,7 +125,7 @@ final class Downloads {
   in.putStringArrayListExtra("labels",new ArrayList<>(Collections.singletonList(label(d.optInt("height")))));
   in.putExtra("alternatives","[]");
   in.putExtra("subtitles",d.optString("subtitles"));
-  in.putExtra("title",Api.title(d.optJSONObject("series"))+" · "+ep.optString("episodeFull"));
+  in.putExtra("title",Api.title(d.optJSONObject("series"))+" · "+Lang.episode(ep));
   in.putExtra("key","position-"+tr.optInt("id"));
   in.putExtra("episode",d.optInt("id"));
   in.putExtra("hasNext",hasNext);

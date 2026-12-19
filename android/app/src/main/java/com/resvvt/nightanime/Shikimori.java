@@ -116,7 +116,7 @@ final class Shikimori {
   for(String q:n){if(q.isEmpty())continue;
    for(String src:new String[]{Manga.LIB,Manga.COMX}){
     List<JSONObject> list;try{list=Manga.search(c,src,q,1).items;}catch(Exception e){continue;}
-    for(JSONObject m:list)if(wanted.contains(norm(Manga.title(m)))||wanted.contains(norm(m.optString("subtitle"))))return new Object[]{m,null};
+    for(JSONObject m:list)if(wanted.contains(norm(m.optString("title")))||wanted.contains(norm(m.optString("subtitle"))))return new Object[]{m,null};
     if(fallback==null&&!list.isEmpty())fallback=list.get(0);
    }
   }
@@ -178,10 +178,10 @@ final class Shikimori {
  }
  // Возвращает {id, оценка} или null, если на Шикимори не нашлось.
  static double[] mangaScore(Context c,JSONObject m){
-  String sig=norm(Manga.title(m))+"|"+norm(m.optString("subtitle"));SharedPreferences p=prefs(c);
+  String sig=norm(m.optString("title"))+"|"+norm(m.optString("subtitle"));SharedPreferences p=prefs(c);
   double[] v=mangaCached(c,m);
   if(v!=null&&System.currentTimeMillis()-v[2]<7L*86400000&&(v[0]>0||sig.equals(p.getString("manga-miss-"+Manga.id(m),""))))return v[0]>0?v:null;
-  Set<String> wanted=new HashSet<>();for(String s:new String[]{Manga.title(m),m.optString("subtitle")}){String k=norm(s);if(!k.isEmpty())wanted.add(k);}
+  Set<String> wanted=new HashSet<>();for(String s:new String[]{m.optString("title"),m.optString("subtitle")}){String k=norm(s);if(!k.isEmpty())wanted.add(k);}
   if(wanted.isEmpty())return null;
   JSONObject found=null;String foundKind="mangas";boolean failed=false;
   for(String q:new String[]{m.optString("title"),m.optString("subtitle")}){if(q.isEmpty()||found!=null)continue;
@@ -204,7 +204,7 @@ final class Shikimori {
  // Оценка и прогресс уходят в список пользователя: «Смотрю» или «Просмотрено»; список подтягивается в «Моё».
  static final String REDIRECT="yoru://shikimori";
  static final String[][] STATUSES={{"watching","Смотрю"},{"rewatching","Пересматриваю"},{"completed","Просмотрено"},{"planned","Запланировано"},{"on_hold","Отложено"},{"dropped","Брошено"}};
- static String statusTitle(String s){for(String[] x:STATUSES)if(x[0].equals(s))return x[1];return s;}
+ static String statusTitle(String s){for(String[] x:STATUSES)if(x[0].equals(s))return Lang.t(x[1]);return s;}
  static volatile String message="";
  static volatile boolean syncing;
  static final Object lock=new Object();
@@ -255,7 +255,7 @@ final class Shikimori {
  static void finish(Context c,String code)throws Exception{
   token(c,"grant_type","authorization_code","code",code,"redirect_uri",REDIRECT);
   JSONObject me=(JSONObject)call(c,"GET","/api/users/whoami",null);
-  if(me==null||me.optInt("id")==0)throw new Exception("Не удалось узнать пользователя Шикимори");
+  if(me==null||me.optInt("id")==0)throw new Exception(Lang.t("Не удалось узнать пользователя Шикимори"));
   prefs(c).edit().putInt("user",me.optInt("id")).putString("nick",me.optString("nickname","")).apply();
   Yoru.vaultChanged(c,"shikimori");
   refresh(c);
@@ -415,11 +415,11 @@ final class Shikimori {
  // Двусторонний перенос: сначала Шикимори → Yoru, затем Yoru → Шикимори. after получает текст отчёта (или null без report).
  static void syncBoth(Context ctx,boolean report,java.util.function.Consumer<String> after){
   Context c=ctx.getApplicationContext();
-  if(!signedIn(c)||syncing){if(after!=null&&report)main.post(()->after.accept(signedIn(c)?"Перенос уже идёт":"Войдите в Шикимори"));return;}
+  if(!signedIn(c)||syncing){if(after!=null&&report)main.post(()->after.accept(signedIn(c)?Lang.t("Перенос уже идёт"):Lang.t("Войдите в Шикимори")));return;}
   syncing=true;
   work.execute(()->{String msg=null;
    try{refresh(c);int got=pullToApp(c),sent=importLocal(c,report);
-    if(report){List<String> parts=new ArrayList<>();if(got>0)parts.add("из Шикимори: "+got);if(sent>0)parts.add("на Шикимори: "+sent);msg=parts.isEmpty()?"Всё уже совпадает с Шикимори":"Перенесено "+String.join(", ",parts);}
+    if(report){List<String> parts=new ArrayList<>();if(got>0)parts.add(Lang.t("из Шикимори: {}",got));if(sent>0)parts.add(Lang.t("на Шикимори: {}",sent));msg=parts.isEmpty()?Lang.t("Всё уже совпадает с Шикимори"):Lang.t("Перенесено {}",String.join(", ",parts));}
    }catch(Exception e){message=e.getMessage();if(report)msg=e.getMessage();}
    syncing=false;String m=msg;main.post(()->{if(after!=null)after.accept(m);if(listener!=null)listener.run();});
   });
@@ -440,8 +440,8 @@ final class Shikimori {
   boolean refresh=false;for(int i=0;i<kv.length;i+=2)if(kv[i].equals("grant_type")&&kv[i+1].equals("refresh_token"))refresh=true;
   if(code!=200||o==null||o.optString("access_token").isEmpty()){
    // Токен обновления одноразовый: если его уже обновило другое устройство, свежий лежит в хранилище Yoru.
-   if((code==400||code==401)&&refresh){if(Yoru.recover(c,"shikimori")&&signedIn(c))return;signOut(c);throw new Exception("Вход в Шикимори истёк — войдите снова");}
-   throw new Exception("Шикимори не пустил ("+code+")");
+   if((code==400||code==401)&&refresh){if(Yoru.recover(c,"shikimori")&&signedIn(c))return;signOut(c);throw new Exception(Lang.t("Вход в Шикимори истёк — войдите снова"));}
+   throw new Exception(Lang.t("Шикимори не пустил ({})",code));
   }
   o.put("expires_at",System.currentTimeMillis()/1000.0+o.optDouble("expires_in",86400)-60);
   Yoru.secret(c,"shiki-oauth",o.toString());
@@ -450,7 +450,7 @@ final class Shikimori {
  static Object call(Context c,String method,String path,JSONObject body)throws Exception{
   JSONObject t=tokens(c);
   if(t.optDouble("expires_at",0)<System.currentTimeMillis()/1000.0&&!t.optString("refresh_token").isEmpty()){token(c,"grant_type","refresh_token","refresh_token",t.optString("refresh_token"));t=tokens(c);}
-  String access=t.optString("access_token");if(access.isEmpty())throw new Exception("Войдите в Шикимори");
+  String access=t.optString("access_token");if(access.isEmpty())throw new Exception(Lang.t("Войдите в Шикимори"));
   for(int attempt=0;attempt<3;attempt++){
    HttpURLConnection x=(HttpURLConnection)new URL(SITE+path).openConnection();int code;String data;
    try{x.setConnectTimeout(20000);x.setReadTimeout(20000);x.setRequestMethod(method);x.setRequestProperty("User-Agent",AGENT);x.setRequestProperty("Authorization","Bearer "+access);x.setRequestProperty("Accept","application/json");
@@ -458,11 +458,11 @@ final class Shikimori {
     code=x.getResponseCode();data=code>=400?"":read(x.getInputStream());
    }finally{x.disconnect();}
    if(code==429&&attempt<2){sleep(800L*(attempt+1));continue;}
-   if(code==401){t.put("expires_at",0);Yoru.secret(c,"shiki-oauth",t.toString());throw new Exception("Шикимори попросил войти заново");}
-   if(code<200||code>=300)throw new Exception("Шикимори ответил ошибкой "+code);
+   if(code==401){t.put("expires_at",0);Yoru.secret(c,"shiki-oauth",t.toString());throw new Exception(Lang.t("Шикимори попросил войти заново"));}
+   if(code<200||code>=300)throw new Exception(Lang.t("Шикимори ответил ошибкой {}",code));
    data=data.trim();if(data.isEmpty())return new JSONObject();
    return data.startsWith("[")?new JSONArray(data):new JSONObject(data);
   }
-  throw new Exception("Шикимори занят — попробуйте позже");
+  throw new Exception(Lang.t("Шикимори занят — попробуйте позже"));
  }
 }

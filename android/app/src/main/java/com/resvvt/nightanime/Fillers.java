@@ -85,7 +85,7 @@ final class Fillers{
  // «Филлер», «Рекап» или пустая строка для серии с номером n.
  static String tag(Marks m,double n){
   if(m==null||n<=0||n!=Math.rint(n))return "";
-  return m.filler.contains((int)n)?"Филлер":m.recap.contains((int)n)?"Рекап":"";
+  return m.filler.contains((int)n)?Lang.t("Филлер"):m.recap.contains((int)n)?Lang.t("Рекап"):"";
  }
  // Оценка серии по десятибалльной шкале (на MyAnimeList зрители ставят от 1 до 5) или 0.
  static double rating(Marks m,double n){

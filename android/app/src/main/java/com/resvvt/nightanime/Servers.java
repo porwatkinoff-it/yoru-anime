@@ -43,11 +43,11 @@ final class Servers {
  // Образец для проверки: последняя включённая серия, ссылка ближе всего к 720p.
  static String sample(Context c)throws Exception{
   JSONObject tr=new JSONObject(State.lastPlay(c).getString("translation","{}"));
-  if(tr.optInt("id")==0)throw new Exception("Сначала включите любую серию — по ней проверяются серверы");
+  if(tr.optInt("id")==0)throw new Exception(Lang.t("Сначала включите любую серию — по ней проверяются серверы"));
   JSONObject d=(JSONObject)Api.get(c,"translations/embed/"+tr.optInt("id"),Api.params(),true);
   JSONArray l=d.optJSONArray("stream");String pick=null;int diff=Integer.MAX_VALUE;List<String> all=new ArrayList<>();
   if(l!=null)for(int i=0;i<l.length();i++){JSONObject o=l.getJSONObject(i);JSONArray u=o.optJSONArray("urls");if(u==null||u.length()==0)continue;String url=Api.absolute(u.getString(0));all.add(url);int df=Math.abs(o.optInt("height")-720);if(df<diff){diff=df;pick=url;}}
-  if(pick==null)throw new Exception("Сайт не дал ссылку на видео — проверьте подписку");
+  if(pick==null)throw new Exception(Lang.t("Сайт не дал ссылку на видео — проверьте подписку"));
   remember(c,all);return pick;
  }
  // Проверка (не из UI-потока): один и тот же файл, первые 4 МБ, с каждого сервера по очереди.
@@ -59,8 +59,8 @@ final class Servers {
    try{x=(HttpURLConnection)new URL(Uri.parse(sample).buildUpon().authority(host).build().toString()).openConnection();x.setConnectTimeout(6000);x.setReadTimeout(8000);x.setRequestProperty("User-Agent",Api.AGENT);x.setRequestProperty("Range","bytes=0-4194303");
     int code=x.getResponseCode();long bytes=0;
     if(code/100==2)try(InputStream in=x.getInputStream()){byte[] b=new byte[65536];int n;while((n=in.read(b))>0){bytes+=n;if(System.nanoTime()-t0>15_000_000_000L)break;}}
-    if(code/100==2&&bytes>100_000)r.mbit=bytes*8/1e6/Math.max((System.nanoTime()-t0)/1e9,0.001);else r.error="не отдал файл ("+code+")";
-   }catch(java.net.SocketTimeoutException e){r.error="слишком медленно";}catch(Exception e){r.error="недоступен";}finally{if(x!=null)x.disconnect();}
+    if(code/100==2&&bytes>100_000)r.mbit=bytes*8/1e6/Math.max((System.nanoTime()-t0)/1e9,0.001);else r.error=Lang.t("не отдал файл ({})",code);
+   }catch(java.net.SocketTimeoutException e){r.error=Lang.t("слишком медленно");}catch(Exception e){r.error=Lang.t("недоступен");}finally{if(x!=null)x.disconnect();}
    out.add(r);each.run(r);
   }
   JSONObject mbit=new JSONObject();List<Result> ok=new ArrayList<>();

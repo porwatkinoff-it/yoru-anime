@@ -46,7 +46,7 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     static let sessionId = "com.resvvt.nightanime.downloads"
     // «Наилучшее»: самое высокое качество, которое есть у перевода (4K, 1440p, 1080p…).
     static let best = 100_000
-    static func label(_ h: Int) -> String { h >= 2160 ? "4K" : h > 0 ? "\(h)p" : "Файл" }
+    static func label(_ h: Int) -> String { h >= 2160 ? "4K" : h > 0 ? "\(h)p" : L("Файл") }
     @Published private(set) var items: [DownloadItem] = [] {
         didSet { DownloadedSeries.shared.update(items) }
     }
@@ -61,7 +61,7 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     private var rateSample: [Int: (bytes: Int64, time: TimeInterval)] = [:]
     func rate(_ id: Int) -> Double { items.first { $0.id == id }?.state == .running ? rates[id] ?? 0 : 0 }
     var totalRate: Double { items.filter { $0.state == .running }.reduce(0) { $0 + (rates[$1.id] ?? 0) } }
-    static func speed(_ v: Double) -> String { size(Int64(v)) + "/с" }
+    static func speed(_ v: Double) -> String { size(Int64(v)) + L("/с") }
     nonisolated let folder: URL = {
         let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Downloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
@@ -104,7 +104,7 @@ struct DownloadItem: Codable, Identifiable, Equatable {
             let alive = Set(tasks.compactMap { $0.taskDescription.flatMap(Int.init) })
             Task { @MainActor in
                 for i in self.items.indices where pending.contains(self.items[i].id) && (self.items[i].state == .running || self.items[i].state == .queued) && !alive.contains(self.items[i].id) {
-                    self.items[i].state = .queued; self.items[i].error = "Продолжится автоматически"; self.interrupted = true
+                    self.items[i].state = .queued; self.items[i].error = L("Продолжится автоматически"); self.interrupted = true
                 }
                 self.save()
                 // Сначала даём сессии отдать задачи, отменённые системой: у них есть данные для докачки.
@@ -127,8 +127,8 @@ struct DownloadItem: Codable, Identifiable, Equatable {
         session.getAllTasks { tasks in
             let alive = Set(tasks.compactMap { $0.taskDescription.flatMap(Int.init) })
             Task { @MainActor in
-                for d in self.items where d.state == .queued && d.error == "Продолжится автоматически" && !alive.contains(d.id) {
-                    if self.tries(d.id) >= 3 { self.fail(d.id, "Загрузка прервалась"); continue }
+                for d in self.items where d.state == .queued && d.error == L("Продолжится автоматически") && !alive.contains(d.id) {
+                    if self.tries(d.id) >= 3 { self.fail(d.id, L("Загрузка прервалась")); continue }
                     self.retry(d.id, store: store)
                 }
             }
@@ -224,9 +224,9 @@ struct DownloadItem: Codable, Identifiable, Equatable {
             for o in d["stream"] as? [[String: Any]] ?? [] { if let s = (o["urls"] as? [String])?.first, let u = store.makeURL(s) { urls.append(((o["height"] as? NSNumber)?.intValue ?? 0, u)) } }
             if urls.isEmpty { for o in d["download"] as? [[String: Any]] ?? [] { if let s = o["url"] as? String, let u = store.makeURL(s) { urls.append(((o["height"] as? NSNumber)?.intValue ?? 0, u)) } } }
             subtitles = (d["subtitlesUrl"] as? String).flatMap(store.makeURL)
-            if t.kind.hasPrefix("sub") && subtitles == nil { throw APIError(message: "Для этого перевода сайт не дал субтитры. Выберите другой перевод.") }
+            if t.kind.hasPrefix("sub") && subtitles == nil { throw APIError(message: L("Для этого перевода сайт не дал субтитры. Выберите другой перевод.")) }
         }
-        guard !urls.isEmpty else { throw APIError(message: "Сайт не дал ссылку для скачивания. Проверьте подписку или выберите другой перевод.") }
+        guard !urls.isEmpty else { throw APIError(message: L("Сайт не дал ссылку для скачивания. Проверьте подписку или выберите другой перевод.")) }
         // Лучшее качество, не выше выбранного в настройках; если такого нет — самое низкое из доступных.
         let chosen = urls.filter { $0.0 <= quality }.max { $0.0 < $1.0 } ?? urls.min { $0.0 < $1.0 }!
         Servers.remember(urls.map(\.1))
@@ -235,11 +235,11 @@ struct DownloadItem: Codable, Identifiable, Equatable {
         if let subtitles {
             var r = URLRequest(url: subtitles); r.setValue("NightAnime/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
             guard let (data, response) = try? await URLSession.shared.data(for: r), (response as? HTTPURLResponse)?.statusCode == 200, data.count < 8_000_000,
-                  let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251), text.contains("[Events]") || text.contains("-->") else { throw APIError(message: "Не удалось скачать субтитры. Повторите позже.") }
+                  let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251), text.contains("[Events]") || text.contains("-->") else { throw APIError(message: L("Не удалось скачать субтитры. Повторите позже.")) }
             let name = "\(e.id).\(text.contains("[Events]") ? "ass" : text.hasPrefix("WEBVTT") ? "vtt" : "srt")"
             try text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8); subtitleName = name
         }
-        let record = DownloadItem(id: e.id, seriesId: series.id, series: series.raw, episodeTitle: e.title, episodeNumber: e.number, translationId: t.id, translationTitle: t.title,
+        let record = DownloadItem(id: e.id, seriesId: series.id, series: series.raw, episodeTitle: e.rawTitle, episodeNumber: e.number, translationId: t.id, translationTitle: t.title,
                                   translationKind: t.kind, translationAuthors: String(t.signature.split(separator: "|", maxSplits: 1).last ?? ""), episodeKind: e.kind,
                                   height: fit.0, video: "\(e.id).mp4", subtitles: subtitleName, state: .running)
         items.removeAll { $0.id == e.id }; items.append(record); save()
@@ -284,7 +284,7 @@ struct DownloadItem: Codable, Identifiable, Equatable {
         let t = Translation(["id": d.translationId, "type": d.translationKind ?? "", "authorsSummary": d.translationAuthors ?? ""])
         store.remember(t, Episode(["id": d.id, "episodeFull": d.episodeTitle, "episodeInt": d.episodeNumber]), d.item)
         return Playback(options: [VideoOption(id: "file", url: folder.appendingPathComponent(d.video), height: d.height)], subtitles: d.subtitles.map { folder.appendingPathComponent($0) },
-                 title: "\(d.item.title) · \(d.episodeTitle)", key: "position-\(d.translationId)", episodeId: d.id, hasNext: hasNext, offline: true, poster: d.item.poster)
+                 title: "\(d.item.title) · \(Lang.server(d.episodeTitle))", key: "position-\(d.translationId)", episodeId: d.id, hasNext: hasNext, offline: true, poster: d.item.poster)
     }
     static let sizes: ByteCountFormatter = { let f = ByteCountFormatter(); f.countStyle = .file; f.allowsNonnumericFormatting = false; return f }()
     static func size(_ bytes: Int64) -> String { sizes.string(fromByteCount: bytes) }
@@ -304,7 +304,7 @@ extension DownloadCenter: URLSessionDownloadDelegate {
         MainActor.assumeIsolated {
             guard let i = items.firstIndex(where: { $0.id == id }) else { try? FileManager.default.removeItem(at: target); return }
             if moved { items[i].state = .done; items[i].bytes = Int64(size); items[i].total = Int64(size); items[i].error = nil; UserDefaults.standard.removeObject(forKey: "dl-auto-\(id)") }
-            else { items[i].state = .failed; items[i].error = code == 403 || code == 401 || code == 410 ? "Ссылка устарела — нажмите, чтобы повторить" : "Сервер не отдал файл (\(code))" }
+            else { items[i].state = .failed; items[i].error = code == 403 || code == 401 || code == 410 ? L("Ссылка устарела — нажмите, чтобы повторить") : L("Сервер не отдал файл (\(code))") }
             save()
         }
     }
@@ -339,12 +339,12 @@ extension DownloadCenter: URLSessionDownloadDelegate {
                     let t = session.downloadTask(withResumeData: resume); t.taskDescription = "\(id)"; t.resume()
                     items[i].state = .running; items[i].error = nil; save(); return
                 }
-                if system { items[i].state = .queued; items[i].error = "Продолжится автоматически"; interrupted = true; save(); resumeInterrupted(); return }
+                if system { items[i].state = .queued; items[i].error = L("Продолжится автоматически"); interrupted = true; save(); resumeInterrupted(); return }
             }
             items[i].state = .failed
-            items[i].error = ns.code == NSURLErrorNotConnectedToInternet || ns.code == NSURLErrorNetworkConnectionLost ? "Нет сети — повторите позже"
-                : ns.code == NSURLErrorCannotWriteToFile || ns.code == NSURLErrorCannotCreateFile ? "Не хватает места на устройстве"
-                : (ns.userInfo[NSURLErrorBackgroundTaskCancelledReasonKey] != nil ? "Загрузка прервалась" : "Ошибка загрузки")
+            items[i].error = ns.code == NSURLErrorNotConnectedToInternet || ns.code == NSURLErrorNetworkConnectionLost ? L("Нет сети — повторите позже")
+                : ns.code == NSURLErrorCannotWriteToFile || ns.code == NSURLErrorCannotCreateFile ? L("Не хватает места на устройстве")
+                : (ns.userInfo[NSURLErrorBackgroundTaskCancelledReasonKey] != nil ? L("Загрузка прервалась") : L("Ошибка загрузки"))
             save()
         }
     }
@@ -363,7 +363,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 // Live Activity: прогресс загрузок в Dynamic Island и на экране блокировки, пока приложение свёрнуто.
 extension DownloadCenter {
-    static let waiting = "Ждёт загрузки"
+    static let waiting = L("Ждёт загрузки")
     func updateLive(force: Bool = false) {
         let active = items.filter { $0.state == .running || $0.state == .queued || ($0.state == .failed && $0.error == Self.waiting) }
         batch.formUnion(active.map(\.id))
@@ -389,7 +389,7 @@ extension DownloadCenter {
         let total = inBatch.reduce(Int64(0)) { $0 + ($1.total > 0 ? $1.total : average) }
         let fraction = total > 0 ? min(Double(bytes) / Double(total), 1) : 0
         let current = active.first { $0.state == .running && $0.bytes > 0 } ?? active[0]
-        var st = DownloadAttributes.ContentState(title: "\(current.item.title) · \(current.episodeTitle)", left: active.count, done: done, failed: failed, fraction: fraction)
+        var st = DownloadAttributes.ContentState(title: "\(current.item.title) · \(Lang.server(current.episodeTitle))", left: active.count, done: done, failed: failed, fraction: fraction)
         if speed > 4096, total > bytes, fraction < 0.999 {
             let eta = Double(total - bytes) / speed * 1.1
             if eta < 12 * 3600 { let n = Date(); st.end = n.addingTimeInterval(eta); st.start = n.addingTimeInterval(-eta * fraction / (1 - fraction)) }

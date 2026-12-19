@@ -13,7 +13,7 @@ enum Updater {
     static var label: String {
         let info = Bundle.main.infoDictionary ?? [:]
         let build = info["CFBundleVersion"] as? String ?? "", date = info["YoruBuildDate"] as? String ?? ""
-        return "Yoru \(current)" + (build.isEmpty ? "" : " · сборка \(build)") + (date.isEmpty ? "" : " от \(date)")
+        return "Yoru \(current)" + (build.isEmpty ? "" : L(" · сборка \(build)")) + (date.isEmpty ? "" : L(" от \(date)"))
     }
     // Сравнение версий вида 2.0.10 > 2.0.9.
     static func newer(_ a: String, than b: String) -> Bool {
@@ -30,7 +30,7 @@ enum Updater {
         let (data, response) = try await URLSession.shared.data(for: r)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         if code == 404 { return nil }
-        guard code == 200, let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw APIError(message: "GitHub не ответил (\(code))") }
+        guard code == 200, let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw APIError(message: L("GitHub не ответил (\(code))")) }
         let version = (o["tag_name"] as? String ?? "").replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
         guard newer(version, than: current) else { return nil }
         return AppRelease(version: version, notes: (o["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), page: (o["html_url"] as? String).flatMap(URL.init) ?? page)
@@ -45,14 +45,14 @@ struct UpdatePanel: View {
     @State var busy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Обновления").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.text)
-            Text("Установлена версия \(Updater.current). Новые версии выходят на GitHub.").font(.system(size: 13)).foregroundStyle(Night.muted)
+            Text(L("Обновления")).font(.system(size: 17, weight: .bold)).foregroundStyle(Night.text)
+            Text(L("Установлена версия \(Updater.current). Новые версии выходят на GitHub.")).font(.system(size: 13)).foregroundStyle(Night.muted)
             if let release {
-                Text("Доступна версия \(release.version)").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.scoreHigh)
-                Button("Скачать на GitHub") { openURL(release.page) }.buttonStyle(NightButtonStyle(selected: true))
+                Text(L("Доступна версия \(release.version)")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.scoreHigh)
+                Button(L("Скачать на GitHub")) { openURL(release.page) }.buttonStyle(NightButtonStyle(selected: true))
             } else {
                 if !status.isEmpty { Text(status).font(.system(size: 13)).foregroundStyle(Night.muted) }
-                Button(busy ? "Проверяю…" : "Проверить обновления") { Task { busy = true; do { release = try await Updater.check(); status = release == nil ? "У вас последняя версия" : "" } catch { status = error.localizedDescription }; busy = false } }
+                Button(busy ? L("Проверяю…") : L("Проверить обновления")) { Task { busy = true; do { release = try await Updater.check(); status = release == nil ? L("У вас последняя версия") : "" } catch { status = error.localizedDescription }; busy = false } }
                     .buttonStyle(NightButtonStyle()).disabled(busy)
             }
         }

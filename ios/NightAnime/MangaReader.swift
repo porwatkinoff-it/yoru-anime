@@ -5,7 +5,7 @@ import UIKit
 
 // Перелистывание как в Книгах: системный UIPageViewController с загибом страницы (или сдвигом), касание у края
 // листает, по центру — показывает панели. Место в главе сохраняется на каждой странице.
-enum TurnStyle: String, CaseIterable { case curl, slide; var title: String { self == .curl ? "Загиб страницы" : "Сдвиг" } }
+enum TurnStyle: String, CaseIterable { case curl, slide; var title: String { self == .curl ? L("Загиб страницы") : L("Сдвиг") } }
 
 struct MangaReaderView: View {
     let details: MangaDetails
@@ -33,8 +33,8 @@ struct MangaReaderView: View {
             } else if loading { ProgressView().tint(.white) }
             else {
                 VStack(spacing: 14) {
-                    EmptyState(icon: "exclamationmark.triangle", title: "Глава не открылась", text: error)
-                    Button("Повторить") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                    EmptyState(icon: "exclamationmark.triangle", title: L("Глава не открылась"), text: error)
+                    Button(L("Повторить")) { Task { await load() } }.buttonStyle(PillStyle(primary: true))
                 }
             }
             if chrome { bars.transition(.opacity) }
@@ -59,16 +59,16 @@ struct MangaReaderView: View {
     var bars: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40) }.accessibilityLabel("Закрыть")
+                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40) }.accessibilityLabel(L("Закрыть"))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(details.item.title).font(.system(size: 15, weight: .bold)).lineLimit(1)
+                    Text(details.item.name).font(.system(size: 15, weight: .bold)).lineLimit(1)
                     Text(chapter.title).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
                 Spacer()
-                Button { chapterList = true } label: { Image(systemName: "list.bullet").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40) }.accessibilityLabel("Главы")
+                Button { chapterList = true } label: { Image(systemName: "list.bullet").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40) }.accessibilityLabel(L("Главы"))
                 Menu {
-                    Picker("Перелистывание", selection: $turnRaw) { ForEach(TurnStyle.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }
-                } label: { Image(systemName: "textformat.size").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40) }.accessibilityLabel("Настройки чтения")
+                    Picker(L("Перелистывание"), selection: $turnRaw) { ForEach(TurnStyle.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }
+                } label: { Image(systemName: "textformat.size").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40) }.accessibilityLabel(L("Настройки чтения"))
             }
             .padding(.horizontal, 10).padding(.vertical, 6).foregroundStyle(.white)
             .background(.ultraThinMaterial.opacity(0.95)).environment(\.colorScheme, .dark)
@@ -77,11 +77,11 @@ struct MangaReaderView: View {
                 VStack(spacing: 6) {
                     Slider(value: Binding(get: { Double(page) }, set: { page = Int($0.rounded()) }), in: 0...Double(pages.count - 1), step: 1).tint(.white)
                     HStack {
-                        Button { go(-1, last: false) } label: { Label("Пред. глава", systemImage: "chevron.left") }.disabled(index == 0)
+                        Button { go(-1, last: false) } label: { Label(L("Пред. глава"), systemImage: "chevron.left") }.disabled(index == 0)
                         Spacer()
-                        Text("\(page + 1) из \(pages.count)").monospacedDigit()
+                        Text(L("\(page + 1) из \(pages.count)")).monospacedDigit()
                         Spacer()
-                        Button { go(1, last: false) } label: { Label("След. глава", systemImage: "chevron.right").labelStyle(TrailingIcon()) }.disabled(index >= details.chapters.count - 1)
+                        Button { go(1, last: false) } label: { Label(L("След. глава"), systemImage: "chevron.right").labelStyle(TrailingIcon()) }.disabled(index >= details.chapters.count - 1)
                     }.font(.system(size: 13, weight: .semibold))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10).foregroundStyle(.white)
@@ -105,8 +105,8 @@ struct MangaReaderView: View {
                 .scrollContentBackground(.hidden).background(NightBackground())
                 .onAppear { proxy.scrollTo(chapter.id, anchor: .center) }
             }
-            .navigationTitle("Главы").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { chapterList = false } } }
+            .navigationTitle(L("Главы")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { chapterList = false } } }
         }.presentationDetents([.medium, .large]).preferredColorScheme(.dark)
     }
     func load() async {
@@ -126,7 +126,7 @@ struct MangaReaderView: View {
     func edge(_ direction: Int) { go(direction, last: direction < 0) }
     func go(_ direction: Int, last: Bool) {
         let next = index + direction
-        guard details.chapters.indices.contains(next) else { show(direction > 0 ? "Это последняя глава" : "Это первая глава"); return }
+        guard details.chapters.indices.contains(next) else { show(direction > 0 ? L("Это последняя глава") : L("Это первая глава")); return }
         page = last ? -1 : 0; index = next
         show(details.chapters[next].title)
     }
@@ -277,7 +277,7 @@ final class PageController: UIViewController, UIScrollViewDelegate, UIGestureRec
                 let image = await Task.detached(priority: .userInitiated) { MangaImages.decode(data, width: width) }.value
                 guard let self, !Task.isCancelled else { return }
                 self.spinner.stopAnimating()
-                if let image { self.imageView.image = image; self.layout() } else { self.fail("Не удалось показать страницу") }
+                if let image { self.imageView.image = image; self.layout() } else { self.fail(L("Не удалось показать страницу")) }
             } catch { self?.fail(error.localizedDescription) }
         }
     }
@@ -288,7 +288,7 @@ final class PageController: UIViewController, UIScrollViewDelegate, UIGestureRec
         if force ? neededWidth != decodedWidth : neededWidth > decodedWidth * 1.4 { load() }
     }
     deinit { task?.cancel() }
-    func fail(_ text: String) { spinner.stopAnimating(); failed.text = "Страница \(index + 1) не загрузилась\n\(text)"; failed.isHidden = false }
+    func fail(_ text: String) { spinner.stopAnimating(); failed.text = L("Страница \(index + 1) не загрузилась\n\(text)"); failed.isHidden = false }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); if scroll.zoomScale == 1 { layout() }; reloadIfBlurry() }
     func layout() {
         guard let image = imageView.image, image.size.width > 0 else { return }

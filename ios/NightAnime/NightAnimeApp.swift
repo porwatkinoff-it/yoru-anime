@@ -15,15 +15,15 @@ import CoreImage.CIFilterBuiltins
     var body: some Scene { WindowGroup {
         if let qa = qaPlayback { NativePlayerView(playback: qa).ignoresSafeArea() }
         else if ProcessInfo.processInfo.arguments.contains("--subtitle-test"), let video = Bundle.main.url(forResource: "probe", withExtension: "mp4"), let subs = Bundle.main.url(forResource: "subtitles", withExtension: "ass") {
-            NativePlayerView(playback: Playback(options: [VideoOption(id: "test", url: video, height: 720)], subtitles: subs, title: "Проверка ASS-субтитров", key: "subtitle-test")).ignoresSafeArea()
+            NativePlayerView(playback: Playback(options: [VideoOption(id: "test", url: video, height: 720)], subtitles: subs, title: L("Проверка ASS-субтитров"), key: "subtitle-test")).ignoresSafeArea()
         } else { RootView().environmentObject(store).environmentObject(downloads).tint(Night.accent) }
     } }
     // Отладочный запуск плеера с локальным файлом: --player-file=/path.mp4 [--player-subs=/path.ass].
     var qaPlayback: Playback? {
         #if DEBUG
         guard let file = QA.value("--player-file") else { return nil }
-        var p = Playback(options: [VideoOption(id: "qa", url: URL(fileURLWithPath: file), height: 1080)], subtitles: QA.value("--player-subs").map { URL(fileURLWithPath: $0) }, title: "Проверка плеера · ONA 1 серия", key: "qa-player", hasNext: true)
-        if QA.has("--player-episodes") { p.episodes = (1...12).map { EpisodeChoice(id: $0, title: "\($0) серия", done: $0 < 4) } }
+        var p = Playback(options: [VideoOption(id: "qa", url: URL(fileURLWithPath: file), height: 1080)], subtitles: QA.value("--player-subs").map { URL(fileURLWithPath: $0) }, title: L("Проверка плеера · ONA 1 серия"), key: "qa-player", hasNext: true)
+        if QA.has("--player-episodes") { p.episodes = (1...12).map { EpisodeChoice(id: $0, title: L("\($0) серия"), done: $0 < 4) } }
         return p
         #else
         return nil
@@ -224,15 +224,15 @@ struct LoginView: View {
     func field<F: View>(_ f: F) -> some View { f.font(.system(size: 17)).foregroundStyle(Night.text).padding(.horizontal, 16).frame(height: 52).background(Night.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke)) }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack { Text(store.token.isEmpty ? "Вход в Anime 365" : "Аккаунт Anime 365").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
+            HStack { Text(store.token.isEmpty ? L("Вход в Anime 365") : L("Аккаунт Anime 365")).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button(L("Закрыть")) { dismiss() }.buttonStyle(NightButtonStyle()) }
             if !store.token.isEmpty {
                 ScrollView { AccountPanel(); UpdatePanel().padding(.top, 12) }
-                Button("Выйти") { store.logout(); dismiss() }.buttonStyle(NightButtonStyle())
+                Button(L("Выйти")) { store.logout(); dismiss() }.buttonStyle(NightButtonStyle())
             } else {
                 field(TextField("", text: $email, prompt: Text("E-mail").foregroundStyle(Night.placeholder)).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled())
-                field(SecureField("", text: $password, prompt: Text("Пароль").foregroundStyle(Night.placeholder)))
-                Text(error.isEmpty ? "Пароль отправляется только Anime 365. Токен хранится в Связке ключей iPhone, пароль не сохраняется." : error).font(.system(size: 13)).foregroundStyle(error.isEmpty ? Night.meta : .orange)
-                Button(busy ? "Вход…" : "Войти") { Task { busy = true; error = ""; do { try await store.login(email.trimmingCharacters(in: .whitespaces), password, "universal"); password = ""; dismiss() } catch { self.error = error.localizedDescription }; busy = false } }
+                field(SecureField("", text: $password, prompt: Text(L("Пароль")).foregroundStyle(Night.placeholder)))
+                Text(error.isEmpty ? L("Пароль отправляется только Anime 365. Токен хранится в Связке ключей iPhone, пароль не сохраняется.") : error).font(.system(size: 13)).foregroundStyle(error.isEmpty ? Night.meta : .orange)
+                Button(busy ? L("Вход…") : L("Войти")) { Task { busy = true; error = ""; do { try await store.login(email.trimmingCharacters(in: .whitespaces), password, "universal"); password = ""; dismiss() } catch { self.error = error.localizedDescription }; busy = false } }
                     .buttonStyle(NightButtonStyle(selected: true)).disabled(busy || email.isEmpty || password.isEmpty)
             }
             Spacer()

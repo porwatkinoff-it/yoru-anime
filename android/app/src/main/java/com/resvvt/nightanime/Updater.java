@@ -32,7 +32,7 @@ final class Updater {
   x.setConnectTimeout(15000);x.setReadTimeout(20000);x.setRequestProperty("Accept","application/vnd.github+json");x.setRequestProperty("User-Agent",Api.AGENT);
   try{
    if(x.getResponseCode()==404)return null;
-   if(x.getResponseCode()!=200)throw new Exception("GitHub не ответил ("+x.getResponseCode()+")");
+   if(x.getResponseCode()!=200)throw new Exception(Lang.t("GitHub не ответил ({})",x.getResponseCode()));
    ByteArrayOutputStream out=new ByteArrayOutputStream();try(InputStream in=x.getInputStream()){byte[] b=new byte[16384];int n;while((n=in.read(b))>0)out.write(b,0,n);}
    JSONObject o=new JSONObject(out.toString("UTF-8"));
    Release r=new Release();r.version=o.optString("tag_name").replaceFirst("^[vV]","");r.notes=o.optString("body").trim();r.page=o.optString("html_url",PAGE);
@@ -44,11 +44,11 @@ final class Updater {
 
  // Скачивает APK в кэш приложения (вызывать не из UI-потока).
  static File download(Context c,Release r,Progress p)throws Exception{
-  if(r.apkUrl==null)throw new Exception("В релизе нет файла APK");
+  if(r.apkUrl==null)throw new Exception(Lang.t("В релизе нет файла APK"));
   File f=new File(c.getCacheDir(),"update.apk");
   HttpURLConnection x=(HttpURLConnection)new URL(r.apkUrl).openConnection();x.setInstanceFollowRedirects(true);x.setConnectTimeout(15000);x.setReadTimeout(30000);x.setRequestProperty("User-Agent",Api.AGENT);
   try{
-   if(x.getResponseCode()!=200)throw new Exception("Не удалось скачать обновление ("+x.getResponseCode()+")");
+   if(x.getResponseCode()!=200)throw new Exception(Lang.t("Не удалось скачать обновление ({})",x.getResponseCode()));
    long total=x.getContentLengthLong()>0?x.getContentLengthLong():r.size,done=0;
    try(InputStream in=x.getInputStream();OutputStream out=new FileOutputStream(f)){byte[] b=new byte[65536];int n;long last=0;while((n=in.read(b))>0){out.write(b,0,n);done+=n;if(done-last>512*1024){last=done;p.run(done,total);}}}
    p.run(done,total);

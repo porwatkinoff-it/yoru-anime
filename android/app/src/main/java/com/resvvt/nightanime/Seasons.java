@@ -35,7 +35,7 @@ final class Seasons {
     // Порядок как на сайте, но по годам выхода: сайт показывает дерево, а не хронологию.
     // В один год — по id: номера на сайте растут по мере выхода.
     out.sort((x,y)->x.year!=y.year?Integer.compare(x.year,y.year):Integer.compare(x.id,y.id));
-    for(int i=0;i<out.size();i++){Season s=out.get(i);Matcher n=NUMBER.matcher(s.title);s.label=n.find()?n.group(1)+" сезон":i==0?"1 сезон":s.title;}
+    for(int i=0;i<out.size();i++){Season s=out.get(i);Matcher n=NUMBER.matcher(s.title);s.label=n.find()?Lang.t("{} сезон",n.group(1)):i==0?Lang.t("1 сезон"):s.title;}
     if(out.size()<2)out.clear();
    }
   }catch(Exception e){return out;}

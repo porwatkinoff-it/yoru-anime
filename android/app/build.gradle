@@ -10,6 +10,8 @@ android {
   // Время сборки видно в «Аккаунтах»: тестовые сборки одной версии иначе не различить.
   buildConfigField 'String', 'BUILD_DATE', q(new Date().format('dd.MM.yyyy HH:mm')) }
  buildFeatures { buildConfig true }
+ // Словарь английского интерфейса, общий с iPhone.
+ sourceSets { main { assets.srcDirs += '../../i18n' } }
  signingConfigs { personal { storeFile System.getenv('KEYSTORE_PATH') ? file(System.getenv('KEYSTORE_PATH')) : null; storePassword System.getenv('KEYSTORE_PASSWORD'); keyAlias System.getenv('KEY_ALIAS') ?: 'nighttv'; keyPassword System.getenv('KEY_PASSWORD') } }
  buildTypes { release { signingConfig signingConfigs.personal; minifyEnabled false } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

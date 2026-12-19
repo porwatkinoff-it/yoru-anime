@@ -137,7 +137,7 @@ final class AVEngine: PlaybackEngine {
     func poll() {}
 
     // MARK: Субтитры
-    var subtitleTracks: [(id: Int32, name: String)] { subtitles == nil ? [] : [(-1, "Выключить"), (0, "Субтитры")] }
+    var subtitleTracks: [(id: Int32, name: String)] { subtitles == nil ? [] : [(Int32(-1), L("Выключить")), (Int32(0), L("Субтитры"))] }
     var subtitleTrack: Int32 {
         get { subtitles?.enabled == true ? 0 : -1 }
         set { subtitles?.enabled = newValue >= 0; redrawSubtitles() }
@@ -251,7 +251,7 @@ final class VLCEngine: PlaybackEngine {
 
     var subtitleTracks: [(id: Int32, name: String)] {
         let ids = vlc.videoSubTitlesIndexes as? [NSNumber] ?? [], names = vlc.videoSubTitlesNames as? [String] ?? []
-        return ids.enumerated().map { i, id in (id.int32Value, id.intValue < 0 ? "Выключить" : (i < names.count ? names[i] : "Субтитры")) }
+        return ids.enumerated().map { i, id in (id.int32Value, id.intValue < 0 ? L("Выключить") : (i < names.count ? names[i] : L("Субтитры"))) }
     }
     var subtitleTrack: Int32 { get { vlc.currentVideoSubTitleIndex } set { vlc.currentVideoSubTitleIndex = newValue } }
     var subtitleDelay: Double { get { Double(vlc.currentVideoSubTitleDelay) / 1e6 } set { vlc.currentVideoSubTitleDelay = Int((newValue * 1e6).rounded()) } }

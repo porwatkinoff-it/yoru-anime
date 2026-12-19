@@ -31,8 +31,8 @@ public class DownloadService extends Service {
   NotificationChannel ch=m.getNotificationChannel(CHANNEL);return ch==null||ch.getImportance()!=NotificationManager.IMPORTANCE_NONE;
  }
  static void channel(Context c){
-  NotificationChannel ch=new NotificationChannel(CHANNEL,"Загрузки",NotificationManager.IMPORTANCE_LOW);
-  ch.setDescription("Прогресс скачивания серий");ch.setShowBadge(false);
+  NotificationChannel ch=new NotificationChannel(CHANNEL,Lang.t("Загрузки"),NotificationManager.IMPORTANCE_LOW);
+  ch.setDescription(Lang.t("Прогресс скачивания серий"));ch.setShowBadge(false);
   c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
  }
  // Серии, которые ещё качаются или ждут сети.
@@ -51,7 +51,7 @@ public class DownloadService extends Service {
  }
  @Override public int onStartCommand(Intent intent,int flags,int startId){
   if(!foreground){
-   Notification n=builder().setContentTitle("Загрузки").setProgress(0,0,true).build();
+   Notification n=builder().setContentTitle(Lang.t("Загрузки")).setProgress(0,0,true).build();
    try{if(Build.VERSION.SDK_INT>=29)startForeground(PROGRESS,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);else startForeground(PROGRESS,n);foreground=true;}
    catch(Exception e){stopSelf();return START_NOT_STICKY;}
    handler.removeCallbacksAndMessages(null);handler.post(this::tick);
@@ -94,13 +94,13 @@ public class DownloadService extends Service {
   if(lastBytes>=0&&now>lastTime&&bytes>=lastBytes){double v=(bytes-lastBytes)*1000.0/(now-lastTime);speed=speed==0?v:speed*0.8+v*0.2;}
   lastBytes=bytes;lastTime=now;
   String eta=null;
-  if(currentStatus!=null&&speed>4096&&total>bytes){long sec=(long)((total-bytes)/speed);if(sec<12*3600)eta=sec<60?"меньше минуты":sec<3600?(sec/60+1)+" мин":(sec/3600)+" ч "+(sec%3600/60)+" мин";}
+  if(currentStatus!=null&&speed>4096&&total>bytes){long sec=(long)((total-bytes)/speed);if(sec<12*3600)eta=sec<60?Lang.t("меньше минуты"):sec<3600?Lang.t("{} мин",(sec/60+1)):Lang.t("{} ч {} мин",(sec/3600),(sec%3600/60));}
   int left=active.size();
-  StringBuilder text=new StringBuilder(left==1?"Осталась 1 серия":"Осталось серий: "+left);
-  if(done>0)text.append(" · готово: ").append(done);
-  if(failed>0)text.append(" · ошибок: ").append(failed);
-  Notification.Builder b=builder().setOngoing(true).setContentTitle(Api.title(current.optJSONObject("series"))+" · "+current.optJSONObject("episode").optString("episodeFull"))
-   .setContentText(text).setSubText(currentStatus==null&&waiting!=null?waiting:eta!=null?"осталось "+eta:Math.round(fraction*100)+"%")
+  StringBuilder text=new StringBuilder(left==1?Lang.t("Осталась 1 серия"):Lang.t("Осталось серий: {}",left));
+  if(done>0)text.append(Lang.t(" · готово: ")).append(done);
+  if(failed>0)text.append(Lang.t(" · ошибок: ")).append(failed);
+  Notification.Builder b=builder().setOngoing(true).setContentTitle(Api.title(current.optJSONObject("series"))+" · "+Lang.episode(current.optJSONObject("episode")))
+   .setContentText(text).setSubText(currentStatus==null&&waiting!=null?waiting:eta!=null?Lang.t("осталось {}",eta):Math.round(fraction*100)+"%")
    .setProgress(1000,(int)Math.round(fraction*1000),total==0&&bytes==0);
   getSystemService(NotificationManager.class).notify(PROGRESS,b.build());
   return true;
@@ -109,8 +109,8 @@ public class DownloadService extends Service {
   Downloads.prefs(this).edit().remove("notice-batch").apply();
   if(done>0||failed>0){
    Notification.Builder b=builder().setAutoCancel(true).setSmallIcon(done>0?R.drawable.ic_download_done:R.drawable.ic_download)
-    .setContentTitle(done>0?"Загрузки готовы":"Загрузка не удалась")
-    .setContentText(done>0?(failed>0?"Скачано: "+done+" · с ошибкой: "+failed:"Скачано серий: "+done+" — можно смотреть без сети"):"Откройте «Загрузки», чтобы повторить");
+    .setContentTitle(done>0?Lang.t("Загрузки готовы"):Lang.t("Загрузка не удалась"))
+    .setContentText(done>0?(failed>0?Lang.t("Скачано: {} · с ошибкой: {}",done,failed):Lang.t("Скачано серий: {} — можно смотреть без сети",done)):Lang.t("Откройте «Загрузки», чтобы повторить"));
    getSystemService(NotificationManager.class).notify(FINISHED,b.build());
   }
   finish();

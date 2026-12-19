@@ -35,12 +35,17 @@ final class Manga {
  }
  static String id(JSONObject m){return m.optString("source")+":"+m.optString("key");}
  static String sourceTitle(String s){return COMX.equals(s)?"Com-X":"MangaLib";}
- static String title(JSONObject m){String t=m.optString("title");return t.isEmpty()?"Манга":t;}
+ static String title(JSONObject m){String t=m.optString("title");
+  if(Lang.english)for(String s:new String[]{m.optString("eng"),t,m.optString("subtitle")})if(!s.isEmpty()&&!s.matches("(?s).*[А-Яа-яЁё].*"))return s;
+  return t.isEmpty()?Lang.t("Манга"):t;}
+ static String subtitle(JSONObject m){return title(m).equals(m.optString("title"))?m.optString("subtitle"):"";}
+ static String note(JSONObject m){String[] p=m.optString("meta").split(" · ");for(int i=0;i<p.length;i++)p[i]=Lang.server(p[i]);return String.join(" · ",p);}
  static String chapterTitle(JSONObject ch){
   String v=ch.optString("volume"),n=ch.optString("number"),name=ch.optString("name");ArrayList<String> h=new ArrayList<>();
-  if(!v.isEmpty())h.add("Том "+v);if(!n.isEmpty())h.add("Глава "+n);String head=String.join(" · ",h);
-  if(head.isEmpty())return name.isEmpty()?"Глава":name;return name.isEmpty()?head:head+" — "+name;
+  if(!v.isEmpty())h.add(Lang.t("Том {}",v));if(!n.isEmpty())h.add(Lang.t("Глава {}",n));String head=String.join(" · ",h);
+  if(head.isEmpty())return name.isEmpty()?Lang.t("Глава"):name;return name.isEmpty()?head:head+" — "+name;
  }
+ // Сохраняется вместе с местом чтения, общим для устройств, поэтому по-русски; на экран — через Lang.server.
  static String chapterShort(JSONObject ch){String n=ch.optString("number"),name=ch.optString("name");return n.isEmpty()?(name.isEmpty()?"Глава":name):"Глава "+n;}
  // Номер главы приходит то строкой, то числом (1, 1.5) — показываем без «.0».
  static String num(Object o){if(o==null||o==JSONObject.NULL)return "";if(o instanceof Number){double d=((Number)o).doubleValue();return d==Math.rint(d)?""+(long)d:""+d;}return o.toString().trim();}
@@ -64,12 +69,12 @@ final class Manga {
     if(token!=null)x.setRequestProperty("Authorization","Bearer "+token);
     if(body!=null){x.setDoOutput(true);x.setRequestProperty("Content-Type","application/json");try(OutputStream o=x.getOutputStream()){o.write(body.toString().getBytes("UTF-8"));}}
     code=x.getResponseCode();InputStream in=code<400?x.getInputStream():x.getErrorStream();text=in==null?"":read(in);
-   }catch(IOException e){throw new Fail("Не удалось подключиться к MangaLib. Проверьте интернет.",true);}
+   }catch(IOException e){throw new Fail(Lang.t("Не удалось подключиться к MangaLib. Проверьте интернет."),true);}
    finally{if(x!=null)x.disconnect();}
    if(code==401&&token!=null&&attempt==0&&libRefresh(c,token))continue;
-   if(code==404||code==451||code==403)throw new Fail(token==null?"MangaLib показывает этот тайтл только после входа. Войдите в аккаунт MangaLib.":"MangaLib не отдаёт этот тайтл.");
-   if(code<200||code>=300)throw new Fail("MangaLib ответил с ошибкой "+code+". Повторите позже.");
-   try{return new JSONTokener(text).nextValue();}catch(JSONException e){throw new Fail("MangaLib прислал непонятный ответ. Повторите позже.");}
+   if(code==404||code==451||code==403)throw new Fail(token==null?Lang.t("MangaLib показывает этот тайтл только после входа. Войдите в аккаунт MangaLib."):Lang.t("MangaLib не отдаёт этот тайтл."));
+   if(code<200||code>=300)throw new Fail(Lang.t("MangaLib ответил с ошибкой {}. Повторите позже.",code));
+   try{return new JSONTokener(text).nextValue();}catch(JSONException e){throw new Fail(Lang.t("MangaLib прислал непонятный ответ. Повторите позже."));}
   }
  }
  static JSONObject data(Object o){return o instanceof JSONObject?((JSONObject)o).optJSONObject("data"):null;}
@@ -79,7 +84,10 @@ final class Manga {
   ArrayList<String> meta=new ArrayList<>();JSONObject rating=d.optJSONObject("rating");if(rating!=null&&!rating.optString("averageFormated").isEmpty())meta.add("★ "+rating.optString("averageFormated"));
   JSONObject type=d.optJSONObject("type");if(type!=null&&!type.optString("label").isEmpty())meta.add(type.optString("label"));
   String date=d.optString("releaseDateString");if(date.length()>=4)meta.add(date.substring(0,4));
-  return item(LIB,d.optString("slug_url"),rus.isEmpty()?name:rus,rus.isEmpty()?"":name,img,String.join(" · ",meta));
+  JSONObject it=item(LIB,d.optString("slug_url"),rus.isEmpty()?name:rus,rus.isEmpty()?"":name,img,String.join(" · ",meta));
+  // Английское название с MangaLib. Русское остаётся в title: по нему тайтл ищут на Шикимори и видят другие устройства.
+  try{if(!d.isNull("eng_name"))it.put("eng",d.optString("eng_name"));}catch(JSONException ignored){}
+  return it;
  }
  static Page libSearch(Context c,String q,int page)throws Exception{
   Page p=libSearchOnce(c,q,page);
@@ -127,7 +135,7 @@ final class Manga {
   JSONObject d=data(lib(c,"GET","/manga/"+slug(m)+"/chapter",null,true,q.toArray(new String[0])));
   ArrayList<String> out=new ArrayList<>();
   for(JSONObject p:list(d==null?null:d.optJSONArray("pages"))){String u=p.optString("url");if(u.isEmpty())continue;out.add(u.startsWith("http")?u:IMAGES+u.replaceAll("^/+",""));}
-  if(out.isEmpty())throw new Fail("В этой главе нет страниц");
+  if(out.isEmpty())throw new Fail(Lang.t("В этой главе нет страниц"));
   return out;
  }
 
@@ -178,8 +186,8 @@ final class Manga {
  }
  static void libExchange(Context c,String code,String verifier)throws Exception{
   Object j=lib(c,"POST","/auth/oauth/token",new JSONObject().put("grant_type","authorization_code").put("client_id","1").put("redirect_uri",REDIRECT).put("code_verifier",verifier).put("code",code),false);
-  if(!(j instanceof JSONObject)||!store(c,(JSONObject)j))throw new Fail("MangaLib не выдал вход. Попробуйте ещё раз.");
-  try{JSONObject d=data(lib(c,"GET","/auth/me",null,true));if(d!=null)prefs(c).edit().putString("mangalib-name",d.optString("username",d.optString("name","Аккаунт"))).apply();}catch(Exception ignored){}Marks.refresh(c,true,null);
+  if(!(j instanceof JSONObject)||!store(c,(JSONObject)j))throw new Fail(Lang.t("MangaLib не выдал вход. Попробуйте ещё раз."));
+  try{JSONObject d=data(lib(c,"GET","/auth/me",null,true));if(d!=null)prefs(c).edit().putString("mangalib-name",d.optString("username",d.optString("name",Lang.t("Аккаунт")))).apply();}catch(Exception ignored){}Marks.refresh(c,true,null);
  }
  static synchronized void libLogout(Context c){tokens=null;tokensLoaded=true;secure(c).edit().clear().apply();prefs(c).edit().remove("mangalib-name").apply();}
 
@@ -192,13 +200,13 @@ final class Manga {
    String path=Uri.parse(e.optString("href")).getPath();if(path==null||path.isEmpty()||!seen.add(path))continue;
    // Название на сайте записано как «Original / Русское».
    String[] parts=e.optString("title").split(" / ");String title=parts.length>1?String.join(" / ",Arrays.copyOfRange(parts,1,parts.length)):parts[0];
-   items.add(item(COMX,path,title.trim().isEmpty()?"Комикс":title.trim(),parts.length>1?parts[0].trim():"",e.optString("cover"),e.optString("meta")));
+   items.add(item(COMX,path,title.trim().isEmpty()?Lang.t("Комикс"):title.trim(),parts.length>1?parts[0].trim():"",e.optString("cover"),e.optString("meta")));
   }
   return new Page(items,q.isEmpty()?r.optBoolean("more"):items.size()>=20);
  }
  static JSONObject comxDetails(JSONObject m)throws Exception{
   JSONObject d=Comx.run(new JSONObject().put("op","details").put("path",m.optString("key")));
-  JSONObject data=d.optJSONObject("data");if(data==null||!data.has("news_id"))throw new Fail("Не удалось прочитать страницу Com-X");
+  JSONObject data=d.optJSONObject("data");if(data==null||!data.has("news_id"))throw new Fail(Lang.t("Не удалось прочитать страницу Com-X"));
   long news=data.optLong("news_id");JSONObject item=new JSONObject(m.toString());
   String t=d.optString("title");if(!t.isEmpty()){String[] parts=t.split(" / ");item.put("title",parts.length>1?String.join(" / ",Arrays.copyOfRange(parts,1,parts.length)):t);if(parts.length>1)item.put("subtitle",parts[0]);}
   if(!d.optString("original").isEmpty())item.put("subtitle",d.optString("original"));
@@ -212,7 +220,7 @@ final class Manga {
  static ArrayList<String> comxPages(JSONObject ch)throws Exception{
   JSONObject d=Comx.run(new JSONObject().put("op","pages").put("path","/readcomix/"+ch.optString("id")+".html"));
   ArrayList<String> out=new ArrayList<>();for(String p:strings(d.optJSONArray("images")))out.add(p.startsWith("http")?p:"https://img.com-x.life/comix/"+p.replaceAll("^/+",""));
-  if(out.isEmpty())throw new Fail(d.optBoolean("logged")?"В этой главе нет страниц":"Com-X не показал страницы. Возможно, глава доступна только после входа.");
+  if(out.isEmpty())throw new Fail(d.optBoolean("logged")?Lang.t("В этой главе нет страниц"):Lang.t("Com-X не показал страницы. Возможно, глава доступна только после входа."));
   return out;
  }
  // Сайт открыт в невидимом WebView под экраном приложения: проверка браузера проходит как в обычной вкладке,
@@ -242,18 +250,18 @@ final class Manga {
   static void prepare()throws Fail{
    if(ready)return;
    synchronized(Comx.class){
-    if(ready)return;if(activity==null)throw new Fail("Com-X недоступен");
+    if(ready)return;if(activity==null)throw new Fail(Lang.t("Com-X недоступен"));
     loading=true;ui(()->{Activity a=activity;if(web==null||web.getContext()!=a){if(web!=null){((ViewGroup)web.getParent()).removeView(web);web.destroy();}web=make(a);}loading=true;web.loadUrl(COMX_BASE);});
     long deadline=System.currentTimeMillis()+35000;
     while(System.currentTimeMillis()<deadline){
-     try{Thread.sleep(600);}catch(InterruptedException e){throw new Fail("Com-X не ответил. Повторите позже.",true);}
+     try{Thread.sleep(600);}catch(InterruptedException e){throw new Fail(Lang.t("Com-X не ответил. Повторите позже."),true);}
      if(loading)continue;
      // Страница проверки открывается по тому же адресу; настоящий сайт на DLE объявляет dle_root.
      String st=eval("location.hostname+'|'+(typeof dle_root!=='undefined')",3000);
      if(st==null)continue;st=st.replace("\"","");String[] p=st.split("\\|");
      if(p.length==2&&p[0].endsWith("com-x.life")&&p[1].equals("true")){ready=true;return;}
     }
-    throw new Fail("Com-X не открылся: сайт долго проверяет браузер. Повторите позже.",true);
+    throw new Fail(Lang.t("Com-X не открылся: сайт долго проверяет браузер. Повторите позже."),true);
    }
   }
   static synchronized String script()throws IOException{if(script==null)try(InputStream in=activity.getAssets().open("comx.js")){script=read(in);}return script;}
@@ -268,7 +276,7 @@ final class Manga {
     if(ok&&r!=null)try{JSONObject o=new JSONObject(r);if(!o.optBoolean("challenge")&&!o.has("error"))return o;}catch(JSONException ignored){}
     ready=false;
    }
-   throw new Fail("Com-X не ответил. Повторите позже.",true);
+   throw new Fail(Lang.t("Com-X не ответил. Повторите позже."),true);
   }
   static void reset(){ready=false;}
  }
@@ -390,8 +398,8 @@ final class Manga {
     try{for(Future<?> f:fs)f.get();}catch(ExecutionException e){for(Future<?> f:fs)f.cancel(true);throw e.getCause() instanceof Exception?(Exception)e.getCause():e;}
     if(cancelled.contains(k))return;
     java.nio.file.Files.write(new File(tmp,"pages.json").toPath(),new JSONArray(Arrays.asList(names)).toString().getBytes("UTF-8"));
-    File target=dir(c,m,ch);deleteTree(target);if(!tmp.renameTo(target))throw new IOException("Не удалось сохранить главу");
-   }catch(Exception e){if(!cancelled.contains(k))failed.put(k,e instanceof Fail||e.getMessage()!=null&&e.getMessage().matches(".*[А-Яа-я].*")?e.getMessage():"Не удалось скачать главу. Проверьте интернет.");}
+    File target=dir(c,m,ch);deleteTree(target);if(!tmp.renameTo(target))throw new Fail(Lang.t("Не удалось сохранить главу"));
+   }catch(Exception e){if(!cancelled.contains(k))failed.put(k,e instanceof Fail||e.getMessage()!=null&&e.getMessage().matches(".*[А-Яа-я].*")?e.getMessage():Lang.t("Не удалось скачать главу. Проверьте интернет."));}
    finally{deleteTree(tmp);active.remove(k);cancelled.remove(k);}
   }
   static void cancel(JSONObject m,JSONObject ch){String k=key(m,ch);if(active.remove(k)!=null)cancelled.add(k);}
@@ -421,7 +429,7 @@ final class Manga {
      int code=x.getResponseCode();if(code!=200)throw new IOException("HTTP "+code);
      ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[32768];int n;try(InputStream in=x.getInputStream()){while((n=in.read(buf))>0){b.write(buf,0,n);if(b.size()>max)throw new IOException("too large");}}
      if(b.size()<=100)throw new IOException("empty");return b.toByteArray();}
-    catch(Exception e){if(attempt>=3)throw new Fail("Страница не загрузилась. Проверьте интернет.",true);Thread.sleep(500L*attempt);}
+    catch(Exception e){if(attempt>=3)throw new Fail(Lang.t("Страница не загрузилась. Проверьте интернет."),true);Thread.sleep(500L*attempt);}
     finally{if(x!=null)x.disconnect();}
    }
   }

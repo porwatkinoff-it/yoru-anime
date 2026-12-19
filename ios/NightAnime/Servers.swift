@@ -54,8 +54,8 @@ enum Servers {
                 let (data, response) = try await session.data(for: r)
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if code / 100 == 2, data.count > min(100_000, bytes / 2) { result.mbit = Double(data.count) * 8 / 1e6 / max(Date().timeIntervalSince(start), 0.001) }
-                else { result.error = "не отдал файл (\(code))" }
-            } catch { result.error = (error as NSError).code == NSURLErrorTimedOut ? "слишком медленно" : "недоступен" }
+                else { result.error = L("не отдал файл (\(code))") }
+            } catch { result.error = (error as NSError).code == NSURLErrorTimedOut ? L("слишком медленно") : L("недоступен") }
             out.append(result)
             await each(result)
         }
@@ -73,7 +73,7 @@ enum Servers {
 // Меню аккаунта: имя и подписка. Видеосервер выбирается сам (Servers.autoCheck).
 struct AccountPanel: View {
     @EnvironmentObject var store: AnimeStore
-    static let day: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ru_RU"); f.dateFormat = "d MMMM yyyy"; return f }()
+    static let day: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "d MMMM yyyy"; return f }()
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             row {
@@ -86,13 +86,13 @@ struct AccountPanel: View {
     @ViewBuilder var subscription: some View {
         switch store.premium {
         case true?:
-            Label(store.premiumUntil.map { "Подписка активна до \(Self.day.string(from: $0))" } ?? "Подписка активна", systemImage: "checkmark.seal.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.scoreHigh)
+            Label(store.premiumUntil.map { L("Подписка активна до \(Self.day.string(from: $0))") } ?? L("Подписка активна"), systemImage: "checkmark.seal.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.scoreHigh)
             if let until = store.premiumUntil { let days = Calendar.current.dateComponents([.day], from: Date(), to: until).day ?? 0
-                Text(days > 0 ? "Осталось \(days) дн." : "Срок заканчивается сегодня").font(.system(size: 13)).foregroundStyle(days < 14 ? Night.fresh : Night.muted) }
+                Text(days > 0 ? L("Осталось \(days) дн.") : L("Срок заканчивается сегодня")).font(.system(size: 13)).foregroundStyle(days < 14 ? Night.fresh : Night.muted) }
         case false?:
-            Label("Подписки нет — видео в высоком качестве и загрузки могут быть недоступны", systemImage: "xmark.seal").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.danger)
+            Label(L("Подписки нет — видео в высоком качестве и загрузки могут быть недоступны"), systemImage: "xmark.seal").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.danger)
         case nil:
-            Text("Проверяю подписку…").font(.system(size: 14)).foregroundStyle(Night.muted)
+            Text(L("Проверяю подписку…")).font(.system(size: 14)).foregroundStyle(Night.muted)
         }
     }
     func row<C: View>(@ViewBuilder _ c: () -> C) -> some View {
