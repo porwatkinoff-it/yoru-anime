@@ -130,7 +130,7 @@ final class PlayerController: UIViewController {
     }
 
     override func viewDidLoad() {
-        super.viewDidLoad(); view.backgroundColor = .black; surface.backgroundColor = .black
+        super.viewDidLoad(); overrideUserInterfaceStyle = .dark; view.backgroundColor = .black; surface.backgroundColor = .black
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _: UITraitCollection) in self.updateWideTitles() }
         pin(surface, to: view)
         let tap = UITapGestureRecognizer(target: self, action: #selector(togglePanel)); surface.addGestureRecognizer(tap)

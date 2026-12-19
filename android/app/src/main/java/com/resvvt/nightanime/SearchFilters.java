@@ -66,7 +66,7 @@ final class SearchFilters {
  private interface Fill{void into(ViewGroup box);}
  static void open(MainActivity a,SearchFilters now,java.util.function.Consumer<SearchFilters> apply){
   SearchFilters[] d={now.copy()};
-  Dialog dl=new Dialog(a,android.R.style.Theme_DeviceDefault_NoActionBar);
+  Dialog dl=new Dialog(a,a.dialogTheme());
   LinearLayout col=a.column();col.setBackgroundColor(MainActivity.BG);
   col.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
   LinearLayout bar=a.row();bar.setPadding(a.side(),a.dp(10),a.side(),a.dp(6));bar.addView(a.bold("Фильтры",22,MainActivity.TEXT),new LinearLayout.LayoutParams(0,-2,1));bar.addView(a.pill("Закрыть",false,dl::dismiss));col.addView(bar);

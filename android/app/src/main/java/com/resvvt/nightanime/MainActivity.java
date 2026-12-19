@@ -17,8 +17,29 @@ import java.util.concurrent.*;
 // Один экран-контейнер: вкладки снизу на телефоне и сверху на ТВ, внутри — стек экранов с «Назад».
 public class MainActivity extends Activity {
  // Цвета — роли из replica/design/tokens.json.
- static final int BG=0xff040508,SURFACE=0xff11151d,RAISED=0xd91a1f29,TEXT=0xfff2f5fb,MUTED=0xffa9afc2,ACCENT=0xffedf4ff,ON_ACCENT=0xff0f1a2a,
-  FRESH=0xffffcc80,SCORE_HIGH=0xff6fdc8c,SCORE_MID=0xffc9d1e0,SCORE_LOW=0xffff8a80,PROGRESS=0xff7fb2ff,DANGER=0xffff8a80,STROKE=0x22ffffff;
+ // Тема берётся из настроек телефона; на телевизоре всегда «Ночь». Первое число в паре — «Ночь», второе — «День».
+ static int BG,SURFACE,RAISED,TEXT,MUTED,ACCENT,ON_ACCENT,FRESH,SCORE_HIGH,SCORE_MID,SCORE_LOW,PROGRESS,DANGER,STROKE,TOP,BOTTOM,TABS,ROW,CARD,TRACK,BODY,RECAP;
+ static boolean light;
+ // Надписи поверх постера и страницы в читалке — на тёмном в обеих темах.
+ static final int INK=0xff040508,ON_INK=0xfff2f5fb;
+ static int pick(int night,int day){return light?day:night;}
+ static void palette(boolean day){
+  light=day;
+  BG=pick(0xff040508,0xfff5f7fb);SURFACE=pick(0xff11151d,0xffe3e8f1);RAISED=pick(0xd91a1f29,0xf2ffffff);TEXT=pick(0xfff2f5fb,0xff121722);MUTED=pick(0xffa9afc2,0xff5a6175);
+  ACCENT=pick(0xffedf4ff,0xff18233a);ON_ACCENT=pick(0xff0f1a2a,0xfff5f8ff);STROKE=pick(0x22ffffff,0x2218233a);
+  FRESH=pick(0xffffcc80,0xff9a5200);SCORE_HIGH=pick(0xff6fdc8c,0xff1b7a3a);SCORE_MID=pick(0xffc9d1e0,0xff4d566b);SCORE_LOW=pick(0xffff8a80,0xffb93429);PROGRESS=pick(0xff7fb2ff,0xff2b68cf);DANGER=pick(0xffff8a80,0xffb93429);
+  TOP=pick(0xff080a10,0xfffafbfe);BOTTOM=pick(0xff020203,0xffeef1f7);TABS=pick(0xf5080a10,0xf5fafbfe);ROW=pick(0x9911151d,0xe6ffffff);CARD=pick(0xff0f131b,0xffffffff);TRACK=pick(0x38ffffff,0x738a93a8);
+  BODY=pick(0xe6f2f5fb,0xff2b3242);RECAP=pick(0xffaab9ff,0xff3a52b8);
+ }
+ static{palette(false);}
+ boolean day(android.content.res.Configuration c){return !tv&&(c.uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_NO;}
+ void theme(android.content.res.Configuration c){
+  palette(day(c));setTheme(light?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
+  Window w=getWindow();w.setStatusBarColor(BG);w.setNavigationBarColor(BG);w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
+  int bars=View.SYSTEM_UI_FLAG_LAYOUT_STABLE;if(light)bars|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
+  w.getDecorView().setSystemUiVisibility(bars);
+ }
+ int dialogTheme(){return light?android.R.style.Theme_DeviceDefault_Light_NoActionBar:android.R.style.Theme_DeviceDefault_NoActionBar;}
  static final String CARD_FIELDS="id,titles,posterUrl,posterUrlSmall,typeTitle,year,myAnimeListScore,myAnimeListId,season,genres,isHentai";
 
  final ExecutorService io=Executors.newFixedThreadPool(4);
@@ -58,8 +79,7 @@ public class MainActivity extends Activity {
   if(dev&&getIntent().getBooleanExtra("development_tv_layout",false))tv=true;
   Downloads.testUrl=dev?getIntent().getStringExtra("development_download_url"):null;
   if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("development_shiki_demo",false))Shikimori.demo=true;
-  getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
-  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+  theme(getResources().getConfiguration());
   manga=new MangaUi(this);Manga.Comx.attach(this);
   shell();
   showTab(0);
@@ -135,7 +155,7 @@ public class MainActivity extends Activity {
  static String genresText(JSONObject item,int max){JSONArray g=item.optJSONArray("genres");StringBuilder s=new StringBuilder();if(g!=null)for(int i=0;i<Math.min(max,g.length());i++){if(s.length()>0)s.append(" · ");s.append(g.optJSONObject(i).optString("title"));}return s.toString();}
  static String description(JSONObject item){JSONArray d=item.optJSONArray("descriptions");if(d==null||d.length()==0)return "";return d.optJSONObject(0).optString("value").replaceAll("\\[[^\\]]*\\]","").trim();}
  View progressLine(float value){
-  FrameLayout f=new FrameLayout(this);f.setBackground(bg(0x38ffffff,2));
+  FrameLayout f=new FrameLayout(this);f.setBackground(bg(TRACK,2));
   View fill=new View(this);fill.setBackground(bg(PROGRESS,2));f.addView(fill,new FrameLayout.LayoutParams(0,-1));
   f.addOnLayoutChangeListener((v,l,t,r,bm,ol,ot,or,ob)->{int w=Math.max(dp(3),(int)((r-l)*Math.min(1f,value)));if(fill.getLayoutParams().width!=w){fill.getLayoutParams().width=w;fill.post(fill::requestLayout);}});
   return f;
@@ -184,7 +204,7 @@ public class MainActivity extends Activity {
  }
  // Элемент в фокусе увеличивается — родители не должны его обрезать, иначе края срезаются несимметрично.
  static void unclip(View v){for(android.view.ViewParent p=v.getParent();p instanceof ViewGroup;p=p.getParent()){ViewGroup g=(ViewGroup)p;g.setClipChildren(false);g.setClipToPadding(false);if(g instanceof ScrollView)break;}}
- View shade(){View v=new View(this);v.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x33040508,0xb3040508,BG}));return v;}
+ View shade(){View v=new View(this);v.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{BG&0x33ffffff,BG&0xb3ffffff,BG}));return v;}
 
  // Значки вкладок: дом, лупа, сердце, загрузка, книга — простые линии в цвет подписи.
  static final class TabIcon extends View{
@@ -203,12 +223,12 @@ public class MainActivity extends Activity {
 
  // ───────────── Каркас и навигация ─────────────
  void shell(){
-  LinearLayout root=column();root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff080a10,0xff040508,0xff020203}));
+  LinearLayout root=column();root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{TOP,BG,BOTTOM}));
   root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
   tabs=row();
   content=new FrameLayout(this);
   if(tv){tabs.setPadding(side(),dp(18),side(),dp(6));root.addView(tabs,new LinearLayout.LayoutParams(-1,-2));root.addView(content,new LinearLayout.LayoutParams(-1,0,1));}
-  else{root.addView(content,new LinearLayout.LayoutParams(-1,0,1));tabs.setBackgroundColor(0xf5080a10);tabs.setPadding(0,dp(4),0,dp(4));root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(60)));}
+  else{root.addView(content,new LinearLayout.LayoutParams(-1,0,1));tabs.setBackgroundColor(TABS);tabs.setPadding(0,dp(4),0,dp(4));root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(60)));}
   setContentView(root);
   renderTabs();
  }
@@ -280,10 +300,10 @@ public class MainActivity extends Activity {
   LinearLayout tags=column();{FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);lp.setMargins(dp(6),dp(6),0,0);frame.addView(tags,lp);}
   if(State.hasNew(this,item.optInt("id"))){TextView n=bold("Новая серия",10,ON_ACCENT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(FRESH,999));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(0,0,0,dp(4));tags.addView(n,lp);}
   // Вышло серий / всего у онгоинга (данные Шикимори).
-  if(mal>0){Shikimori.want(this,mal);TextView n=bold("",10,TEXT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(0xd9040508,6));tags.addView(n,new LinearLayout.LayoutParams(-2,-2));
+  if(mal>0){Shikimori.want(this,mal);TextView n=bold("",10,ON_INK);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(INK&0xd9ffffff,6));tags.addView(n,new LinearLayout.LayoutParams(-2,-2));
    Runnable show=()->{String t=Shikimori.airedText(mal);changeText(n,t);n.setVisibility(t.isEmpty()?View.GONE:View.VISIBLE);};show.run();live(n,show);}
   boolean dl=!tv&&hasDownload(item.optInt("id"));
-  if(dl){TextView d=bold("↓",13,TEXT);d.setGravity(Gravity.CENTER);d.setBackground(bg(0xb3040508,999));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END);lp.setMargins(0,dp(6),dp(6),0);frame.addView(d,lp);}
+  if(dl){TextView d=bold("↓",13,ON_INK);d.setGravity(Gravity.CENTER);d.setBackground(bg(INK&0xb3ffffff,999));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END);lp.setMargins(0,dp(6),dp(6),0);frame.addView(d,lp);}
   if(item.optInt("id")>0){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);lp.setMargins(0,dp(9),dp(dl?32:6),0);frame.addView(uhdBadge(item.optInt("id")),lp);}
   if(progress>=0){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(3),Gravity.BOTTOM);lp.setMargins(dp(8),0,dp(8),dp(8));frame.addView(progressLine(Math.max(.02f,progress)),lp);}
   View ring=new View(this);ring.setBackground(bg(0,12,2,0xffffffff));ring.setVisibility(View.INVISIBLE);frame.addView(ring,new FrameLayout.LayoutParams(-1,-1));
@@ -313,7 +333,7 @@ public class MainActivity extends Activity {
  void applyMark(LinearLayout card,FrameLayout frame,Mark m){
   View old=frame.findViewWithTag("st-mark");if(old!=null)frame.removeView(old);
   if(m==null){card.setBackground(null);return;}
-  card.setBackground(new android.graphics.drawable.InsetDrawable(bg(blend(m.color,0xff0f131b,0.34f),16),-dp(6),-dp(2),-dp(6),-dp(2)));
+  card.setBackground(new android.graphics.drawable.InsetDrawable(bg(blend(m.color,CARD,light?0.2f:0.34f),16),-dp(6),-dp(2),-dp(6),-dp(2)));
   StatusCorner s=new StatusCorner(this,m.color,m.icon);s.setTag("st-mark");s.setContentDescription(m.title);
   frame.addView(s,Math.max(0,frame.getChildCount()-1),new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.BOTTOM|Gravity.END));
  }
@@ -467,7 +487,7 @@ public class MainActivity extends Activity {
    r.addView(cover,new LinearLayout.LayoutParams(dp(170),dp(255)));
    LinearLayout info=column();info.setPadding(dp(28),0,0,0);
    info.addView(title);gap(info,6);info.addView(metaLine);gap(info,10);
-   TextView d=text(description(item),15,0xddf2f5fb);d.setMaxLines(3);d.setEllipsize(android.text.TextUtils.TruncateAt.END);d.setLineSpacing(0,1.15f);info.addView(d,new LinearLayout.LayoutParams(tv?dp(620):-1,-2));
+   TextView d=text(description(item),15,BODY);d.setMaxLines(3);d.setEllipsize(android.text.TextUtils.TruncateAt.END);d.setLineSpacing(0,1.15f);info.addView(d,new LinearLayout.LayoutParams(tv?dp(620):-1,-2));
    gap(info,16);LinearLayout buttons=row();buttons.addView(play);buttons.addView(new View(this),new LinearLayout.LayoutParams(dp(12),1));buttons.addView(list);info.addView(buttons);
    r.addView(info,new LinearLayout.LayoutParams(0,-2,1));
    hero.addView(r,new FrameLayout.LayoutParams(-1,height));
@@ -507,7 +527,7 @@ public class MainActivity extends Activity {
   EditText search=new EditText(this);search.setId(View.generateViewId());search.setTextSize(17);search.setSingleLine(true);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint("Аниме, манга, комиксы");
   search.setBackground(bg(RAISED,14,1,STROKE));search.setPadding(dp(16),0,dp(16),0);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
   if(tv){search.setShowSoftInputOnFocus(false);search.setOnClickListener(v->openKeyboard(search));search.setOnKeyListener((v,k,e)->{if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER){if(e.getAction()==KeyEvent.ACTION_UP)openKeyboard(search);return true;}return false;});
-   search.setOnFocusChangeListener((v,f)->search.setBackground(bg(RAISED,14,f?2:1,f?0xffffffff:STROKE)));}
+   search.setOnFocusChangeListener((v,f)->search.setBackground(bg(RAISED,14,f?2:1,f?ACCENT:STROKE)));}
   LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(52));sp.setMargins(side(),0,side(),dp(14));body.addView(search,sp);
   HorizontalScrollView chipsScroll=new HorizontalScrollView(this);chipsScroll.setHorizontalScrollBarEnabled(false);chipsScroll.setClipToPadding(false);
   LinearLayout chips=row();chips.setPadding(side(),dp(4),side(),dp(4));chipsScroll.addView(chips);body.addView(chipsScroll);
@@ -625,7 +645,7 @@ public class MainActivity extends Activity {
   }catch(Exception e){runOnUiThread(()->status.setText(e.getMessage()));}});
  }
  View listRow(JSONObject item,String caption,Runnable click){
-  LinearLayout r=row();r.setId(View.generateViewId());r.setPadding(dp(10),dp(8),dp(10),dp(8));r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setClickable(true);r.setBackground(bg(0x9911151d,14));
+  LinearLayout r=row();r.setId(View.generateViewId());r.setPadding(dp(10),dp(8),dp(10),dp(8));r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setClickable(true);r.setBackground(bg(ROW,14));
   ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);img.setBackground(bg(SURFACE,8));img.setClipToOutline(true);poster(img,item.optString("posterUrlSmall"),dp(70));
   r.addView(img,new LinearLayout.LayoutParams(dp(46),dp(69)));
   LinearLayout col=column();col.setPadding(dp(12),0,dp(8),0);
@@ -634,7 +654,7 @@ public class MainActivity extends Activity {
   r.addView(col,new LinearLayout.LayoutParams(0,-2,1));
   TextView s=bold(scoreText(item),13,scoreColor(listScore(item)));r.addView(s);
   if(item.optInt("myAnimeListId")>0&&listScore(item)<=0){Shikimori.want(this,item.optInt("myAnimeListId"));live(s,()->{s.setText(scoreText(item));s.setTextColor(scoreColor(listScore(item)));});}
-  r.setOnFocusChangeListener((v,f)->{r.setBackground(f?bg(0xff222a38,14,2,0xffffffff):bg(0x9911151d,14));if(f&&tv)scrollIntoView(v);});
+  r.setOnFocusChangeListener((v,f)->{r.setBackground(f?bg(0xff222a38,14,2,0xffffffff):bg(ROW,14));if(f&&tv)scrollIntoView(v);});
   r.setOnClickListener(v->click.run());
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(8));r.setLayoutParams(lp);
   return r;
@@ -722,7 +742,7 @@ public class MainActivity extends Activity {
   if(!tv){second.addView(new View(this),new LinearLayout.LayoutParams(dp(10),1));all=pill("↓  Скачать все",false,()->{});second.addView(all,new LinearLayout.LayoutParams(0,dp(46),1));}
   trRow.setPadding(side(),dp(10),side(),0);body.addView(trRow);
   TextView status=text("",13,MUTED);status.setPadding(side(),dp(10),side(),0);body.addView(status);
-  TextView about=text(description(item),14,0xe6f2f5fb);about.setLineSpacing(0,1.15f);about.setPadding(side(),dp(10),side(),0);about.setMaxLines(3);about.setEllipsize(android.text.TextUtils.TruncateAt.END);body.addView(about);
+  TextView about=text(description(item),14,BODY);about.setLineSpacing(0,1.15f);about.setPadding(side(),dp(10),side(),0);about.setMaxLines(3);about.setEllipsize(android.text.TextUtils.TruncateAt.END);body.addView(about);
   TextView moreText=bold("Ещё",14,MUTED);moreText.setPadding(side(),dp(4),side(),dp(4));moreText.setVisibility(View.GONE);body.addView(moreText);
   moreText.setOnClickListener(v->{boolean open=about.getMaxLines()==3;about.setMaxLines(open?Integer.MAX_VALUE:3);moreText.setText(open?"Свернуть":"Ещё");});
   // Описание с Шикимори аккуратнее: если оно есть, заменяет описание Anime 365.
@@ -816,7 +836,7 @@ public class MainActivity extends Activity {
  // Филлеры и рекапы с MyAnimeList: метки в строках серий обновляются на месте, без перерисовки списка (на ТВ не сбивается фокус).
  final Map<Integer,Object[]> fillerTags=new HashMap<>();
  int detailMal;
- void paintFillerTag(TextView t,String s){t.setText(s);t.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);boolean f="Филлер".equals(s);t.setTextColor(f?0xffffc46b:0xffaab9ff);t.setBackground(bg(f?0x29ffb84d:0x2996aaff,6));}
+ void paintFillerTag(TextView t,String s){t.setText(s);t.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);boolean f="Филлер".equals(s);t.setTextColor(f?FRESH:RECAP);t.setBackground(bg(f?0x29ffb84d:0x2996aaff,6));}
  // Оценка серии с MyAnimeList: «★ 8,1», цвет как у остальных оценок.
  void paintRating(TextView t,double v){t.setText(v>0?String.format(Locale.forLanguageTag("ru"),"★ %.1f",v):"");t.setVisibility(v>0?View.VISIBLE:View.GONE);t.setTextColor(scoreColor(v));}
  void paintFillers(Fillers.Marks m){for(Object[] o:fillerTags.values()){paintFillerTag((TextView)o[0],Fillers.tag(m,(Double)o[1]));paintRating((TextView)o[2],Fillers.rating(m,(Double)o[1]));}}
@@ -840,7 +860,7 @@ public class MainActivity extends Activity {
    String date="";try{date=show.format(parse.parse(e.optString("firstUploadedDateTime")));}catch(Exception ignored){}
    ArrayList<String> parts=new ArrayList<>();if(cur)parts.add("Продолжить");else if(done)parts.add("Просмотрено");if(!date.isEmpty())parts.add(date);if(onDevice.contains(id))parts.add("на устройстве");
    LinearLayout metaRow=row();metaRow.setGravity(Gravity.CENTER_VERTICAL);
-   TextView tag=bold("",11,0xffffc46b);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);metaRow.addView(tag,tlp);
+   TextView tag=bold("",11,FRESH);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);metaRow.addView(tag,tlp);
    TextView rating=bold("",12,MUTED);LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-2,-2);rlp.rightMargin=dp(8);metaRow.addView(rating,rlp);
    if(regular.contains(id))fillerTags.put(id,new Object[]{tag,e.optDouble("episodeInt"),rating});
    paintFillerTag(tag,Fillers.tag(regular.contains(id)?marks:null,e.optDouble("episodeInt")));
@@ -854,7 +874,7 @@ public class MainActivity extends Activity {
    r.addView(main,new LinearLayout.LayoutParams(0,-2,1));
    if(!tv){TextView dl=bold("",20,TEXT);dl.setGravity(Gravity.CENTER);dl.setClickable(true);dl.setFocusable(true);r.addView(dl,new LinearLayout.LayoutParams(dp(44),dp(44)));downloadButtons.put(id,dl);
     dl.setOnClickListener(v->{JSONObject d=Downloads.item(this,id);if(d==null)translations(item,e,false,true,false,status);else{Downloads.Status s=Downloads.status(this,d);if(s.state==Downloads.FAILED)retryDownload(id);else confirmRemove(id,()->renderEpisodes(item,list,status));}});}
-   Runnable paint=()->{r.setBackground(main.isFocused()&&tv?bg(0xff222a38,14,2,0xffffffff):bg(cur?SURFACE:0x7311151d,14,1,cur?0x59edf4ff:STROKE));};paint.run();
+   Runnable paint=()->{r.setBackground(main.isFocused()&&tv?bg(0xff222a38,14,2,0xffffffff):bg(cur?SURFACE:ROW,14,1,cur?ACCENT&0x59ffffff:STROKE));};paint.run();
    main.setOnFocusChangeListener((v,fo)->{paint.run();if(fo&&tv)scrollIntoView(r);});
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(6));list.addView(r,lp);
    if(cur)focus=main;
@@ -1021,14 +1041,14 @@ public class MainActivity extends Activity {
    JSONObject series=list.get(0).optJSONObject("series");long total=0;for(JSONObject o:list){java.io.File f=new java.io.File(Downloads.folder(this),o.optInt("id")+".mp4");total+=f.length();}
    body.addView(listRow(series,list.size()+" "+plural(list.size())+" · "+Downloads.size(total),()->openDetail(series,false)));
    for(JSONObject o:list){
-    LinearLayout r=row();r.setPadding(dp(14),dp(10),dp(10),dp(10));r.setBackground(bg(0x7311151d,14,1,STROKE));r.setClickable(true);
+    LinearLayout r=row();r.setPadding(dp(14),dp(10),dp(10),dp(10));r.setBackground(bg(ROW,14,1,STROKE));r.setClickable(true);
     TextView icon=bold("▶",15,TEXT);icon.setGravity(Gravity.CENTER);icon.setBackground(bg(RAISED,999));r.addView(icon,new LinearLayout.LayoutParams(dp(40),dp(40)));
     LinearLayout col=column();col.setPadding(dp(12),0,0,0);
     col.addView(bold(o.optJSONObject("episode").optString("episodeFull"),15,TEXT));
     {JSONObject ep=o.optJSONObject("episode");String type=ep.optString("episodeType");int mal=series.optInt("myAnimeListId");
      if(mal>0&&!"preview".equals(type)&&!"special".equals(type)){
       LinearLayout mr=row();mr.setGravity(Gravity.CENTER_VERTICAL);
-      TextView tag=bold("",11,0xffffc46b);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);mr.addView(tag,tlp);
+      TextView tag=bold("",11,FRESH);tag.setPadding(dp(6),0,dp(6),0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.rightMargin=dp(6);mr.addView(tag,tlp);
       TextView rating=bold("",12,MUTED);mr.addView(rating);
       Fillers.Marks m=Fillers.get(this,mal);double n=ep.optDouble("episodeInt");
       paintFillerTag(tag,Fillers.tag(m,n));paintRating(rating,Fillers.rating(m,n));
@@ -1075,13 +1095,13 @@ public class MainActivity extends Activity {
  }
  static String plural(int n){return n%10==1&&n%100!=11?"серия":n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?"серии":"серий";}
  View settingRow(String title,String value,Runnable click){
-  LinearLayout r=row();r.setPadding(dp(16),dp(14),dp(16),dp(14));r.setBackground(bg(0x9911151d,14));r.setClickable(true);r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);
+  LinearLayout r=row();r.setPadding(dp(16),dp(14),dp(16),dp(14));r.setBackground(bg(ROW,14));r.setClickable(true);r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);
   r.addView(text(title,16,TEXT),new LinearLayout.LayoutParams(0,-2,1));r.addView(bold(value+"  ⌄",15,MUTED));r.setOnClickListener(v->click.run());
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(6));r.setLayoutParams(lp);return r;
  }
  interface Toggle{void set(boolean v);}
  View toggleRow(String title,boolean on,Toggle t){
-  LinearLayout r=row();r.setPadding(dp(16),dp(6),dp(10),dp(6));r.setBackground(bg(0x9911151d,14));
+  LinearLayout r=row();r.setPadding(dp(16),dp(6),dp(10),dp(6));r.setBackground(bg(ROW,14));
   r.addView(text(title,16,TEXT),new LinearLayout.LayoutParams(0,-2,1));Switch s=new Switch(this);s.setChecked(on);s.setOnCheckedChangeListener((v,c)->t.set(c));r.addView(s);
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(6));r.setLayoutParams(lp);return r;
  }
@@ -1092,7 +1112,7 @@ public class MainActivity extends Activity {
   LinearLayout form=column();form.setPadding(dp(24),dp(8),dp(24),dp(8));
   EditText mail=new EditText(this);mail.setHint("E-mail");mail.setSingleLine(true);mail.setInputType(33);form.addView(mail);
   EditText pass=new EditText(this);pass.setHint("Пароль");pass.setSingleLine(true);pass.setInputType(129);form.addView(pass);
-  TextView note=text("Пароль отправляется только Anime 365. Сохраняется зашифрованный токен, не пароль.",13,0xffaaaaaa);form.addView(note);
+  TextView note=text("Пароль отправляется только Anime 365. Сохраняется зашифрованный токен, не пароль.",13,MUTED);form.addView(note);
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Вход в Anime 365").setView(form).setPositiveButton("Войти",null).setNegativeButton("Отмена",null).create();
   dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{String email=mail.getText().toString().trim(),password=pass.getText().toString();if(email.isEmpty()||password.isEmpty())return;dialog.getButton(-1).setEnabled(false);
    io.execute(()->{try{JSONObject r=(JSONObject)Api.get(this,"login",Api.params("app","universal","email",email,"password",password),false);Api.saveToken(this,r.getString("access_token"));runOnUiThread(()->{pass.setText("");dialog.dismiss();renderTabs();refresh();});}
@@ -1147,11 +1167,11 @@ public class MainActivity extends Activity {
  View linkRow(LinearLayout body,String title,Runnable click){
   LinearLayout r=row();r.setId(View.generateViewId());r.setPadding(dp(16),dp(14),dp(12),dp(14));r.setClickable(true);r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setContentDescription(title);
   r.addView(text(title,16,TEXT),new LinearLayout.LayoutParams(0,-2,1));r.addView(bold("›",16,MUTED));
-  Runnable paint=()->r.setBackground(r.isFocused()&&tv?bg(0xff222a38,14,2,0xffffffff):bg(0x9911151d,14,1,STROKE));paint.run();
+  Runnable paint=()->r.setBackground(r.isFocused()&&tv?bg(0xff222a38,14,2,0xffffffff):bg(ROW,14,1,STROKE));paint.run();
   r.setOnFocusChangeListener((v,f)->paint.run());r.setOnClickListener(v->click.run());
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(12));body.addView(r,lp);return r;
  }
- LinearLayout panel(LinearLayout body){LinearLayout p=column();p.setPadding(dp(16),dp(14),dp(16),dp(14));p.setBackground(bg(0x9911151d,14,1,STROKE));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(12));body.addView(p,lp);return p;}
+ LinearLayout panel(LinearLayout body){LinearLayout p=column();p.setPadding(dp(16),dp(14),dp(16),dp(14));p.setBackground(bg(ROW,14,1,STROKE));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(12));body.addView(p,lp);return p;}
  // Серверы подписаны по порядку в списке: после проверки «Сервер 1» — самый быстрый.
  View serverRow(int number,String host,double mbit,String error){
   LinearLayout r=row();r.setPadding(0,dp(6),0,dp(6));
@@ -1173,7 +1193,7 @@ public class MainActivity extends Activity {
  void startUpdate(Updater.Release r){
   // Android один раз спрашивает разрешение на установку обновлений из приложения.
   if(!Updater.canInstall(this)){pendingUpdate=r;new AlertDialog.Builder(this).setTitle("Разрешите обновления").setMessage("Android попросит разрешить Yoru устанавливать приложения. Это нужно один раз — потом обновления ставятся в пару нажатий.").setPositiveButton("Открыть настройки",(d,w)->{try{startActivity(Updater.permissionIntent(this));}catch(Exception e){alert("Откройте Настройки → Приложения → Yoru → Установка неизвестных приложений и разрешите.");}}).setNegativeButton("Отмена",(d,w)->pendingUpdate=null).show();return;}
-  TextView progress=text("Скачивание…",15,0xff333333);progress.setPadding(dp(24),dp(16),dp(24),dp(8));
+  TextView progress=text("Скачивание…",15,TEXT);progress.setPadding(dp(24),dp(16),dp(24),dp(8));
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Обновление до "+r.version).setView(progress).setCancelable(false).create();dialog.show();
   io.execute(()->{try{java.io.File apk=Updater.download(this,r,(done,total)->runOnUiThread(()->progress.setText(total>0?"Скачано "+(done*100/total)+"% · "+Downloads.size(done)+" из "+Downloads.size(total):"Скачано "+Downloads.size(done))));
     runOnUiThread(()->progress.setText("Установка…"));Updater.install(this,apk);runOnUiThread(dialog::dismiss);}
@@ -1201,8 +1221,9 @@ public class MainActivity extends Activity {
  int shownWidthDp;
  @Override public void onConfigurationChanged(android.content.res.Configuration c){
   super.onConfigurationChanged(c);
-  if(tv||c.screenWidthDp==shownWidthDp)return;
-  shownWidthDp=c.screenWidthDp;refresh();
+  if(tv)return;
+  boolean recolor=day(c)!=light;if(!recolor&&c.screenWidthDp==shownWidthDp)return;
+  shownWidthDp=c.screenWidthDp;if(recolor){theme(c);shell();}refresh();
  }
  @Override protected void onResume(){super.onResume();active=true;if(ticker!=null){handler.removeCallbacks(ticker);handler.post(ticker);}if(Updater.due(this))checkUpdates(false);if(pendingUpdate!=null&&Updater.canInstall(this)){Updater.Release r=pendingUpdate;pendingUpdate=null;startUpdate(r);}if(!tv)io.execute(()->DownloadService.ensure(this));Yoru.listener=yoruListener;Yoru.syncLater(this);}
  @Override protected void onPause(){super.onPause();active=false;Yoru.syncLater(this);if(ticker!=null)handler.removeCallbacks(ticker);if(!stack.isEmpty()&&scroll!=null)stack.get(stack.size()-1).scrollY=scroll.getScrollY();}

@@ -125,11 +125,11 @@ final class YoruUi {
   for(int i=0;i<fields.length;i++){EditText e=new EditText(a);e.setHint(fields[i].hint);e.setSingleLine(true);e.setInputType(fields[i].type);in[i]=e;box.addView(e);}
   if(first!=null&&!first.isEmpty())in[0].setText(first);
   if(fields.length==1&&fields[0].type==0x11)in[0].setText(Yoru.server(a));
-  TextView note=new TextView(a);note.setTextSize(13);note.setTextColor(0xffaaaaaa);if(hint!=null)note.setText(hint);box.addView(note);
+  TextView note=new TextView(a);note.setTextSize(13);note.setTextColor(MUTED);if(hint!=null)note.setText(hint);box.addView(note);
   AlertDialog d=new AlertDialog.Builder(a).setTitle(title).setView(box).setPositiveButton(ok,null).setNegativeButton("Отмена",null).create();
   Runnable clear=()->{for(EditText e:in)if((e.getInputType()&0xff0)==0x80)e.setText("");};
   d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{String[] vals=new String[in.length];for(int i=0;i<in.length;i++)vals[i]=(in[i].getInputType()&0xff0)==0x80?in[i].getText().toString():in[i].getText().toString().trim();
-   d.getButton(-1).setEnabled(false);note.setText("Подождите…");note.setTextColor(0xffaaaaaa);
+   d.getButton(-1).setEnabled(false);note.setText("Подождите…");note.setTextColor(MUTED);
    a.io.execute(()->{try{String msg=action.run(vals);a.runOnUiThread(()->{clear.run();if(d.isShowing())d.dismiss();if(msg!=null)Toast.makeText(a,msg,Toast.LENGTH_LONG).show();a.renderTabs();a.refresh();});}
     catch(Exception e){a.runOnUiThread(()->{note.setText(e.getMessage()==null?"Ошибка":e.getMessage());note.setTextColor(DANGER);d.getButton(-1).setEnabled(true);});}});}));
   d.setOnDismissListener(x->clear.run());d.show();

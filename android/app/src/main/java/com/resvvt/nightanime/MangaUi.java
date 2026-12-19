@@ -38,7 +38,7 @@ final class MangaUi {
   FrameLayout frame=new FrameLayout(a);frame.setBackground(a.bg(SURFACE,12));frame.setClipToOutline(true);
   ImageView img=new ImageView(a);img.setScaleType(ImageView.ScaleType.CENTER_CROP);frame.addView(img,new FrameLayout.LayoutParams(-1,-1));
   a.poster(img,m.optString("cover"),(int)(width*1.5f));
-  if(!a.tv&&Manga.Offline.dir(a,m).isDirectory()){TextView d=a.bold("↓",13,TEXT);d.setGravity(Gravity.CENTER);d.setBackground(a.bg(0xb3040508,999));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END);lp.setMargins(0,dp(6),dp(6),0);frame.addView(d,lp);}
+  if(!a.tv&&Manga.Offline.dir(a,m).isDirectory()){TextView d=a.bold("↓",13,ON_INK);d.setGravity(Gravity.CENTER);d.setBackground(a.bg(INK&0xb3ffffff,999));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END);lp.setMargins(0,dp(6),dp(6),0);frame.addView(d,lp);}
   View ring=new View(a);ring.setBackground(a.bg(0,12,2,0xffffffff));ring.setVisibility(View.INVISIBLE);frame.addView(ring,new FrameLayout.LayoutParams(-1,-1));
   c.addView(frame,new LinearLayout.LayoutParams(width,(int)(width*1.5f)));
   TextView name=a.bold(Manga.title(m),13,TEXT);name.setMaxLines(2);name.setMinLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setPadding(0,dp(5),0,0);
@@ -58,14 +58,14 @@ final class MangaUi {
  // Строка списка: обложка, название, подпись.
  View row(JSONObject m,String caption,Runnable click,Runnable longClick){return row(m,caption,click,longClick,null);}
  View row(JSONObject m,String caption,Runnable click,Runnable longClick,Runnable remove){
-  LinearLayout r=a.row();r.setId(View.generateViewId());r.setPadding(dp(10),dp(8),dp(10),dp(8));r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setClickable(true);r.setBackground(a.bg(0x9911151d,14));
+  LinearLayout r=a.row();r.setId(View.generateViewId());r.setPadding(dp(10),dp(8),dp(10),dp(8));r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setClickable(true);r.setBackground(a.bg(ROW,14));
   ImageView img=new ImageView(a);img.setScaleType(ImageView.ScaleType.CENTER_CROP);img.setBackground(a.bg(SURFACE,8));img.setClipToOutline(true);a.poster(img,m.optString("cover"),dp(70));
   r.addView(img,new LinearLayout.LayoutParams(dp(46),dp(69)));
   LinearLayout col=a.column();col.setPadding(dp(12),0,dp(8),0);
   TextView t=a.bold(Manga.title(m),15,TEXT);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);col.addView(t);
   TextView cap=a.text(caption,13,MUTED);cap.setTag("caption");col.addView(cap);
   r.addView(col,new LinearLayout.LayoutParams(0,-2,1));
-  r.setOnFocusChangeListener((v,f)->{r.setBackground(f?a.bg(0xff222a38,14,2,0xffffffff):a.bg(0x9911151d,14));if(f&&a.tv)a.scrollIntoView(v);});
+  r.setOnFocusChangeListener((v,f)->{r.setBackground(f?a.bg(0xff222a38,14,2,0xffffffff):a.bg(ROW,14));if(f&&a.tv)a.scrollIntoView(v);});
   r.setOnClickListener(v->click.run());
   if(longClick!=null)r.setOnLongClickListener(v->{longClick.run();return true;});
   if(remove!=null&&!a.tv){TextView del=a.bold("Удалить",13,0xffffffff);del.setGravity(Gravity.CENTER);del.setPadding(dp(12),0,dp(12),0);del.setBackground(a.bg(0xffd93a3a,999));del.setClickable(true);del.setOnClickListener(v->remove.run());r.addView(del,new LinearLayout.LayoutParams(-2,dp(32)));}
@@ -92,7 +92,7 @@ final class MangaUi {
   EditText search=new EditText(a);search.setId(View.generateViewId());search.setTextSize(17);search.setSingleLine(true);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint("Название манги или комикса");
   search.setBackground(a.bg(RAISED,14,1,STROKE));search.setPadding(dp(16),0,dp(16),0);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);search.setText(query);
   if(a.tv){search.setShowSoftInputOnFocus(false);search.setOnClickListener(v->a.openKeyboard(search));search.setOnKeyListener((v,k,e)->{if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER){if(e.getAction()==KeyEvent.ACTION_UP)a.openKeyboard(search);return true;}return false;});
-   search.setOnFocusChangeListener((v,f)->search.setBackground(a.bg(RAISED,14,f?2:1,f?0xffffffff:STROKE)));}
+   search.setOnFocusChangeListener((v,f)->search.setBackground(a.bg(RAISED,14,f?2:1,f?ACCENT:STROKE)));}
   LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(52));sp.setMargins(a.side(),0,a.side(),dp(16));body.addView(search,sp);
   // Полки «Продолжить чтение» и «Скачанная манга» видны, пока ничего не ищем.
   LinearLayout extras=a.column();extras.setClipChildren(false);body.addView(extras);
@@ -171,7 +171,7 @@ final class MangaUi {
   if(!a.tv&&!chs.isEmpty()){LinearLayout r=a.row();r.setPadding(a.side(),0,a.side(),dp(12));int n=Manga.Offline.count(a,d);
    r.addView(a.pill(n>0?"✓  Скачано "+n+" гл.":"↓  Скачать",false,()->downloadMenu(d,chs,offline)));holder.addView(r);}
   String summary=d.optString("summary");
-  if(!summary.isEmpty()){TextView s=a.text(summary,15,0xffd5d9e4);s.setLineSpacing(0,1.15f);s.setMaxLines(6);s.setEllipsize(android.text.TextUtils.TruncateAt.END);s.setPadding(a.side(),dp(4),a.side(),dp(8));s.setOnClickListener(v->s.setMaxLines(s.getMaxLines()==6?Integer.MAX_VALUE:6));holder.addView(s);}
+  if(!summary.isEmpty()){TextView s=a.text(summary,15,BODY);s.setLineSpacing(0,1.15f);s.setMaxLines(6);s.setEllipsize(android.text.TextUtils.TruncateAt.END);s.setPadding(a.side(),dp(4),a.side(),dp(8));s.setOnClickListener(v->s.setMaxLines(s.getMaxLines()==6?Integer.MAX_VALUE:6));holder.addView(s);}
   ArrayList<String> tags=Manga.strings(d.optJSONArray("tags"));
   if(!tags.isEmpty()){TextView t=a.text(String.join(" · ",tags.subList(0,Math.min(10,tags.size()))),13,MUTED);t.setPadding(a.side(),0,a.side(),dp(12));holder.addView(t);}
   // Главы
@@ -199,7 +199,7 @@ final class MangaUi {
  View chapterRow(JSONObject d,ArrayList<JSONObject> chs,int i,Set<String> read,JSONObject pos,Map<String,TextView> marks,boolean offline){
   JSONObject m=d.optJSONObject("item"),ch=chs.get(i);String cid=ch.optString("id");boolean here=pos!=null&&cid.equals(pos.optString("chapter")),done=read.contains(cid);
   LinearLayout r=a.row();r.setId(View.generateViewId());r.setPadding(dp(14),dp(10),dp(12),dp(10));r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setClickable(true);
-  int normal=here?0xcc1a202b:0x7311151d;r.setBackground(a.bg(normal,14,1,STROKE));
+  int normal=here?SURFACE:ROW;r.setBackground(a.bg(normal,14,1,STROKE));
   LinearLayout col=a.column();
   TextView t=a.bold(Manga.chapterTitle(ch),15,done&&!here?MUTED:TEXT);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);col.addView(t);
   if(here){col.addView(a.text("Вы здесь · стр. "+(pos.optInt("page")+1)+" из "+Math.max(1,pos.optInt("count")),12,PROGRESS));}
@@ -363,7 +363,7 @@ final class MangaUi {
   s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(w,true);w.setBackgroundColor(0xffffffff);return w;}
  // Окно входа во весь экран: сверху название и «Закрыть», ниже страница сайта.
  Dialog sheet(String title,String note,View page){
-  Dialog dl=new Dialog(a,android.R.style.Theme_DeviceDefault_NoActionBar);
+  Dialog dl=new Dialog(a,a.dialogTheme());
   LinearLayout col=a.column();col.setBackgroundColor(BG);
   col.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
   LinearLayout bar=a.row();bar.setPadding(a.side(),dp(10),a.side(),dp(6));bar.addView(a.bold(title,18,TEXT),new LinearLayout.LayoutParams(0,-2,1));bar.addView(a.pill("Закрыть",false,dl::dismiss));col.addView(bar);
@@ -447,15 +447,15 @@ final class MangaUi {
    strips=a.column();strips.setGravity(Gravity.CENTER);scroll.addView(strips,new FrameLayout.LayoutParams(-1,-2));
    root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
    LinearLayout msg=a.column();msg.setGravity(Gravity.CENTER);msg.setPadding(a.side(),0,a.side(),0);
-   message=a.text("",15,MUTED);message.setGravity(Gravity.CENTER);msg.addView(message);a.gap(msg,12);
+   message=a.text("",15,0xffa9afc2);message.setGravity(Gravity.CENTER);msg.addView(message);a.gap(msg,12);
    retry=a.pill("Повторить",true,()->{});retry.setVisibility(View.GONE);msg.addView(retry);
    root.addView(msg,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
-   top=a.row();top.setBackgroundColor(0xe6040508);top.setPadding(a.side(),dp(10),a.side(),dp(10));
+   top=a.row();top.setBackgroundColor(BG&0xe6ffffff);top.setPadding(a.side(),dp(10),a.side(),dp(10));
    if(!a.tv){Button close=a.iconButton("✕","Закрыть",()->close(true));top.addView(close,new LinearLayout.LayoutParams(dp(46),dp(46)));top.addView(new View(a),new LinearLayout.LayoutParams(dp(12),1));}
    LinearLayout tc=a.column();TextView mt=a.text(Manga.title(m),12,MUTED);mt.setSingleLine(true);mt.setEllipsize(android.text.TextUtils.TruncateAt.END);tc.addView(mt);
    title=a.bold("",16,TEXT);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);tc.addView(title);top.addView(tc,new LinearLayout.LayoutParams(0,-2,1));
    root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
-   bottom=a.row();bottom.setBackgroundColor(0xe6040508);bottom.setPadding(a.side(),dp(10),a.side(),dp(10));
+   bottom=a.row();bottom.setBackgroundColor(BG&0xe6ffffff);bottom.setPadding(a.side(),dp(10),a.side(),dp(10));
    prevCh=a.pill("Пред. глава",false,()->chapter(-1));bottom.addView(prevCh);
    counter=a.bold("",15,TEXT);counter.setGravity(Gravity.CENTER);bottom.addView(counter,new LinearLayout.LayoutParams(0,-2,1));
    nextCh=a.pill("След. глава",false,()->chapter(1));bottom.addView(nextCh);

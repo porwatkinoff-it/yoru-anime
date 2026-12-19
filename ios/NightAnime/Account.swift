@@ -601,7 +601,7 @@ struct YoruAccountView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack { Text("Аккаунт Yoru").font(.system(size: 22, weight: .bold)).foregroundStyle(.white); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
+                HStack { Text("Аккаунт Yoru").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
                 if account.logged { panel } else { form }
                 if let error { Text(error).font(.system(size: 14)).foregroundStyle(Color(red: 1, green: 0.45, blue: 0.45)) }
                 if let note { Text(note).font(.system(size: 14)).foregroundStyle(Night.scoreHigh) }
@@ -635,7 +635,7 @@ struct YoruAccountView: View {
             if mode != .login { secure("Повторите пароль", text: $password2, content: .newPassword) }
         }
         Button(action: submit) {
-            HStack { if busy { ProgressView().tint(.white) }; Text(mode == .login ? "Войти" : mode == .register ? "Создать аккаунт" : mode == .forgot ? "Прислать код" : "Сменить пароль и войти") }.frame(maxWidth: .infinity)
+            HStack { if busy { ProgressView().tint(Night.onAccent) }; Text(mode == .login ? "Войти" : mode == .register ? "Создать аккаунт" : mode == .forgot ? "Прислать код" : "Сменить пароль и войти") }.frame(maxWidth: .infinity)
         }.buttonStyle(PillStyle(primary: true)).disabled(busy)
         HStack {
             if mode == .login { Button("Забыли пароль?") { mode = .forgot; error = nil; note = nil }.buttonStyle(PillStyle()) }
@@ -680,7 +680,7 @@ struct YoruAccountView: View {
             Text(account.login).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
             Text(account.email.isEmpty ? "" : account.email + (account.emailVerified ? " · подтверждена" : " · не подтверждена")).font(.system(size: 13)).foregroundStyle(Night.muted)
             HStack {
-                Button { Task { await account.sync() } } label: { HStack { if account.syncing { ProgressView().tint(.white) }; Text("Синхронизировать") } }.buttonStyle(PillStyle(primary: true)).disabled(account.syncing)
+                Button { Task { await account.sync() } } label: { HStack { if account.syncing { ProgressView().tint(Night.onAccent) }; Text("Синхронизировать") } }.buttonStyle(PillStyle(primary: true)).disabled(account.syncing)
                 if let t = account.lastSync { Text(t.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 12)).foregroundStyle(Night.muted) }
             }
             if let e = account.syncError { Text(e).font(.system(size: 13)).foregroundStyle(Color(red: 1, green: 0.45, blue: 0.45)) }

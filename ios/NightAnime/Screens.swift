@@ -198,7 +198,7 @@ struct ProgressLine: View {
     let value: Double
     var body: some View {
         GeometryReader { g in
-            ZStack(alignment: .leading) { Capsule().fill(Color.white.opacity(0.22)); Capsule().fill(Night.progress).frame(width: max(3, g.size.width * min(1, value))) }
+            ZStack(alignment: .leading) { Capsule().fill(Night.track); Capsule().fill(Night.progress).frame(width: max(3, g.size.width * min(1, value))) }
         }.frame(height: 3)
     }
 }
@@ -265,7 +265,7 @@ struct PosterCard: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 4) {
                     if uhd.has(item) { UHDBadge() }
-                    if downloaded.ids.contains(item.id) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundStyle(.white, Night.bg.opacity(0.7)) }
+                    if downloaded.ids.contains(item.id) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundStyle(.white, Night.ink.opacity(0.7)) }
                 }.padding(6)
             }
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Night.stroke))
@@ -284,7 +284,7 @@ struct AiredBadge: View {
     let text: String
     var body: some View {
         Text(text).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 3).background(Night.bg.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 6).padding(.vertical, 3).background(Night.ink.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.18)))
             .accessibilityLabel("Вышло серий: " + text.replacingOccurrences(of: " / ", with: " из ").replacingOccurrences(of: "?", with: "неизвестно"))
     }
@@ -1052,7 +1052,7 @@ struct DownloadRow: View {
 }
 struct ProgressRing: View {
     let value: Double
-    var body: some View { ZStack { Circle().stroke(Color.white.opacity(0.2), lineWidth: 3); Circle().trim(from: 0, to: max(0.03, value)).stroke(Night.progress, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) } }
+    var body: some View { ZStack { Circle().stroke(Night.track, lineWidth: 3); Circle().trim(from: 0, to: max(0.03, value)).stroke(Night.progress, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) } }
 }
 
 // MARK: Страница аниме

@@ -247,7 +247,7 @@ struct MangaTitleView: View {
         .navigationTitle(current.title).navigationBarTitleDisplayMode(.inline)
         .task { if details == nil { await load() } }
         .task(id: current.title + "|" + current.subtitle) { await shiki.loadManga(current) }
-        .fullScreenCover(item: $reading) { MangaReaderView(start: $0) }
+        .fullScreenCover(item: $reading) { MangaReaderView(start: $0).environment(\.colorScheme, .dark) }
     }
     var header: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -382,7 +382,7 @@ struct MangaAccountsView: View {
     var body: some View {
         GeometryReader { geo in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack { Text("Аккаунты").font(.system(size: 22, weight: .bold)).foregroundStyle(.white); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
+                HStack { Text("Аккаунты").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
                 YoruAccountCard()
                 DisclosureGroup(isExpanded: $showServices) {
                     serviceAccounts.padding(.top, 10)
@@ -503,9 +503,9 @@ struct MangaLibLoginView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Вход в MangaLib").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                Text("Вход в MangaLib").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
-                if busy { ProgressView().tint(.white) }
+                if busy { ProgressView().tint(Night.text) }
                 Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle())
             }.padding(14)
             if !error.isEmpty { Text(error).font(.system(size: 13)).foregroundStyle(.orange).padding(.horizontal, 14).padding(.bottom, 8) }
@@ -536,7 +536,7 @@ struct ComxLoginView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Вход в Com-X").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                    Text("Вход в Com-X").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
                     Text(accounts.comxLogged ? "Вход выполнен" : "Нажмите «Вход» на сайте").font(.system(size: 12)).foregroundStyle(accounts.comxLogged ? Night.scoreHigh : Night.meta)
                 }
                 Spacer()
@@ -568,7 +568,7 @@ struct ShikiConnectView: View {
     @State var editing = false
     @State var leaving = false
     @ObservedObject var yoru = YoruAccount.shared
-    func field<F: View>(_ f: F) -> some View { f.font(.system(size: 16)).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 48).background(Night.panel, in: RoundedRectangle(cornerRadius: 12)) }
+    func field<F: View>(_ f: F) -> some View { f.font(.system(size: 16)).foregroundStyle(Night.text).padding(.horizontal, 14).frame(height: 48).background(Night.panel, in: RoundedRectangle(cornerRadius: 12)) }
     func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(n)").font(.system(size: 13, weight: .bold)).foregroundStyle(Night.text).frame(width: 22, height: 22).background(Night.panel, in: Circle())
@@ -578,7 +578,7 @@ struct ShikiConnectView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack { Text("Шикимори").font(.system(size: 22, weight: .bold)).foregroundStyle(.white); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
+                HStack { Text("Шикимори").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
                 Text("Оценки, «Смотрю» и «Просмотрено» уходят в ваш список на Шикимори, а список просмотренного виден в «Моё». Вход хранится в аккаунте Yoru — на других устройствах входить не нужно.")
                     .font(.system(size: 14)).foregroundStyle(Night.meta)
                 if shiki.signedIn {
@@ -604,8 +604,8 @@ struct ShikiConnectView: View {
                     step(2, "Название — Yoru. В «Redirect URI» вставьте адрес ниже, отметьте право user_rates и сохраните.")
                     Button("Скопировать yoru://shikimori") { UIPasteboard.general.string = ShikiAccount.redirect; shiki.message = "Адрес скопирован" }.buttonStyle(NightButtonStyle())
                     step(3, "Скопируйте сюда Client ID и Client Secret со страницы приложения.")
-                    field(TextField("", text: $id, prompt: Text("Client ID").foregroundStyle(Night.rgb(0x9c9eaf))).textInputAutocapitalization(.never).autocorrectionDisabled())
-                    field(SecureField("", text: $secret, prompt: Text("Client Secret").foregroundStyle(Night.rgb(0x9c9eaf))))
+                    field(TextField("", text: $id, prompt: Text("Client ID").foregroundStyle(Night.placeholder)).textInputAutocapitalization(.never).autocorrectionDisabled())
+                    field(SecureField("", text: $secret, prompt: Text("Client Secret").foregroundStyle(Night.placeholder)))
                     Button(busy ? "Открываю Шикимори…" : "Сохранить и войти") {
                         shiki.setAppKeys(id: id.trimmingCharacters(in: .whitespacesAndNewlines), secret: secret.trimmingCharacters(in: .whitespacesAndNewlines))
                         secret = ""; editing = false
