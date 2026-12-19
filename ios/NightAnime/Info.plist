@@ -59,5 +59,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>YoruBuildDate</key>
+	<string>$(YORU_BUILD_DATE)</string>
 </dict>
 </plist>

@@ -9,6 +9,12 @@ enum Updater {
     static let repo = "porwatkinoff-it/yoru-anime"
     static let page = URL(string: "https://github.com/\(repo)/releases/latest")!
     static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+    // «Yoru 2.3.12 · сборка 47 от 19.12.2026 12:30» — строка внизу меню аккаунта.
+    static var label: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let build = info["CFBundleVersion"] as? String ?? "", date = info["YoruBuildDate"] as? String ?? ""
+        return "Yoru \(current)" + (build.isEmpty ? "" : " · сборка \(build)") + (date.isEmpty ? "" : " от \(date)")
+    }
     // Сравнение версий вида 2.0.10 > 2.0.9.
     static func newer(_ a: String, than b: String) -> Bool {
         let x = a.split(separator: ".").map { Int($0.filter(\.isNumber)) ?? 0 }, y = b.split(separator: ".").map { Int($0.filter(\.isNumber)) ?? 0 }
