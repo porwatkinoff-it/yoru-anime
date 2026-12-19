@@ -273,7 +273,7 @@ final class MangaUi {
   LinearLayout body=a.page();body.addView(a.header("Аккаунты",true));a.gap(body,8);
   Button focus=YoruUi.card(a,body);
   a.linkRow(body,"Аккаунты сервисов",()->a.push(this::serviceAccounts));
-  TextView v=a.text("Yoru "+a.version(),12,MUTED);v.setPadding(a.side(),dp(14),a.side(),0);body.addView(v);
+  a.versionFooter(body);
   if(a.tv)focus.post(focus::requestFocus);
  }
  void serviceAccounts(){

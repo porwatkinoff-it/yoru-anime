@@ -230,7 +230,7 @@ struct LoginView: View {
                     .buttonStyle(NightButtonStyle(selected: true)).disabled(busy || email.isEmpty || password.isEmpty)
             }
             Spacer()
-            Text("Yoru \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(.system(size: 12)).foregroundStyle(Night.meta).frame(maxWidth: .infinity)
+            Text(Updater.label).font(.system(size: 12)).foregroundStyle(Night.meta).frame(maxWidth: .infinity)
         }.padding(20).background(NightBackground()).presentationDetents([.medium, .large])
     }
 }

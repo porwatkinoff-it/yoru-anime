@@ -1131,7 +1131,7 @@ public class MainActivity extends Activity {
   LinearLayout bottom=row();bottom.setPadding(side(),dp(12),side(),0);
   bottom.addView(pill("Выйти",false,()->YoruUi.leave(this,"anime365",()->{try{Api.saveToken(this,"");}catch(Exception ignored){}showTab(0);})));
   body.addView(bottom);
-  TextView v=text("Yoru "+version(),12,MUTED);v.setPadding(side(),dp(14),side(),0);body.addView(v);
+  versionFooter(body);
   if(tv)toggle.post(toggle::requestFocus);
  }
  // Нажимаемая строка-карточка: название и стрелка.
@@ -1170,6 +1170,9 @@ public class MainActivity extends Activity {
     runOnUiThread(()->progress.setText("Установка…"));Updater.install(this,apk);runOnUiThread(dialog::dismiss);}
    catch(Exception e){runOnUiThread(()->{dialog.dismiss();alert(e.getMessage());});}});
  }
+ // Версия у нижнего края экрана; если содержимое длиннее экрана — сразу под ним.
+ void versionFooter(LinearLayout body){body.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));TextView v=text(versionLabel(),13,MUTED);v.setGravity(Gravity.CENTER_HORIZONTAL);v.setPadding(side(),dp(14),side(),0);body.addView(v,new LinearLayout.LayoutParams(-1,-2));}
+ String versionLabel(){return "Yoru "+version()+" · сборка "+BuildConfig.VERSION_CODE+" от "+BuildConfig.BUILD_DATE;}
  String version(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
  void alert(String s){if(!isFinishing())new AlertDialog.Builder(this).setTitle("Yoru").setMessage(s).setPositiveButton("ОК",null).show();}
 

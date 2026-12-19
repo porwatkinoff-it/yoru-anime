@@ -380,7 +380,7 @@ struct MangaAccountsView: View {
     @State var shikiSheet = false
     @State private var showServices = false
     var body: some View {
-        ScrollView {
+        GeometryReader { geo in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack { Text("Аккаунты").font(.system(size: 22, weight: .bold)).foregroundStyle(.white); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
                 YoruAccountCard()
@@ -391,8 +391,11 @@ struct MangaAccountsView: View {
                 }
                 .padding(14).background(Night.panel, in: RoundedRectangle(cornerRadius: 16))
                 .tint(Night.text).foregroundStyle(Night.text)
-            }.padding(20)
-        }
+                // Версия — у нижнего края экрана, а при раскрытом списке сервисов сразу под ним.
+                Spacer(minLength: 6)
+                Text(Updater.label).font(.system(size: 13)).monospacedDigit().foregroundStyle(Night.muted).textSelection(.enabled).frame(maxWidth: .infinity)
+            }.padding(20).frame(minHeight: geo.size.height, alignment: .top)
+        } }
         .background(NightBackground()).presentationDetents([.large])
         .task { await accounts.refreshComx(); await accounts.refreshLibName() }
         .sheet(isPresented: $anime) { LoginView() }
