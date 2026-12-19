@@ -269,6 +269,9 @@ enum Vault {
         let regular = Episode.regular(episodes)
         let last = episodes.last { regular.contains($0.id) }
         UserDefaults.standard.set(last?.id ?? 0, forKey: "final-\(id)"); UserDefaults.standard.set(Date(), forKey: "final-ts-\(id)")
+        // Название начатой серии: последнее включённое аниме помнит lp-episode, остальные — эта запись.
+        let current = UserDefaults.standard.integer(forKey: "last-\(id)")
+        if let e = episodes.first(where: { $0.id == current }) { UserDefaults.standard.set("\(e.id)|\(e.title)", forKey: "eptitle-\(id)") }
     }
     func finished(_ item: AnimeItem) -> Bool { let f = UserDefaults.standard.integer(forKey: "final-\(item.id)"); return f != 0 && isDone(f) }
     // Список серий старше 12 часов перечитывается: у онгоинга могла выйти новая серия, и аниме вернётся на полку.
@@ -346,7 +349,12 @@ enum Vault {
     func lastEpisode(_ item: AnimeItem) -> Int { UserDefaults.standard.integer(forKey: "last-\(item.id)") }
     func isDone(_ episode: Int) -> Bool { UserDefaults.standard.bool(forKey: "done-\(episode)") }
     func markDone(_ episode: Int) { UserDefaults.standard.set(true, forKey: "done-\(episode)"); objectWillChange.send() }
-    func lastEpisodeTitle(_ item: AnimeItem) -> String? { guard lastEpisode(item) != 0, let o = HistoryState.loadJSON("lp-episode") as? [String: Any], (o["id"] as? NSNumber)?.intValue == lastEpisode(item) else { return nil }; return o["episodeFull"] as? String }
+    func lastEpisodeTitle(_ item: AnimeItem) -> String? {
+        let last = lastEpisode(item); guard last != 0 else { return nil }
+        if let o = HistoryState.loadJSON("lp-episode") as? [String: Any], (o["id"] as? NSNumber)?.intValue == last { return o["episodeFull"] as? String }
+        let saved = UserDefaults.standard.string(forKey: "eptitle-\(item.id)") ?? "", prefix = "\(last)|"
+        return saved.hasPrefix(prefix) ? String(saved.dropFirst(prefix.count)) : nil
+    }
     // Новые серии в избранном: count — сколько серий на сайте, known — сколько было при последнем открытии аниме.
     func hasNew(_ item: AnimeItem) -> Bool { let d = UserDefaults.standard; guard d.object(forKey: "known-\(item.id)") != nil else { return false }; return d.integer(forKey: "count-\(item.id)") > d.integer(forKey: "known-\(item.id)") }
     func seen(_ item: AnimeItem, count: Int) { UserDefaults.standard.set(count, forKey: "count-\(item.id)"); UserDefaults.standard.set(count, forKey: "known-\(item.id)") }
@@ -389,7 +397,7 @@ enum Vault {
     func remember(_ t: Translation, _ e: Episode, _ item: AnimeItem) {
         watched(item)
         let defaults = UserDefaults.standard
-        defaults.set(e.id, forKey: "last-\(item.id)"); defaults.set(t.signature, forKey: "tr-\(item.id)"); defaults.set(HistoryState.now(), forKey: "stamp-\(item.id)")
+        defaults.set(e.id, forKey: "last-\(item.id)"); defaults.set(t.signature, forKey: "tr-\(item.id)"); defaults.set(HistoryState.now(), forKey: "stamp-\(item.id)"); defaults.set("\(e.id)|\(e.title)", forKey: "eptitle-\(item.id)")
         defaults.set(item.raw, forKey: "lp-item"); HistoryState.storeJSON(["id": e.id, "episodeFull": e.title, "episodeInt": e.number], "lp-episode")
         HistoryState.storeJSON(["id": t.id, "type": t.kind, "authorsSummary": String(t.signature.split(separator: "|", maxSplits: 1).last ?? "")], "lp-translation"); defaults.set(HistoryState.now(), forKey: "lp-t")
     }

@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
  int dp(float x){return (int)(getResources().getDisplayMetrics().density*x+.5f);}
  GradientDrawable bg(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
  GradientDrawable bg(int color,int radius,int stroke,int strokeColor){GradientDrawable g=bg(color,radius);g.setStroke(dp(stroke),strokeColor);return g;}
- TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
+ TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(Icons.of(s));t.setTextSize(size);t.setTextColor(color);return t;}
  TextView bold(String s,int size,int color){TextView t=text(s,size,color);t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));return t;}
  void gap(LinearLayout l,int n){l.addView(new View(this),new LinearLayout.LayoutParams(1,dp(n)));}
  LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
  int side(){return dp(tv?40:18);}
  // Кнопка-пилюля: основная — светлая, вторичная — стеклянная; на ТВ фокус подсвечивается и чуть увеличивает кнопку.
  Button pill(String title,boolean primary,Runnable click){
-  Button b=new Button(this);b.setId(View.generateViewId());b.setDefaultFocusHighlightEnabled(false);b.setText(title);b.setTextSize(tv?16:15);b.setAllCaps(false);b.setStateListAnimator(null);
+  Button b=new Button(this);b.setId(View.generateViewId());b.setDefaultFocusHighlightEnabled(false);b.setText(Icons.of(title));b.setTextSize(tv?16:15);b.setAllCaps(false);b.setStateListAnimator(null);
   b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setPadding(dp(18),0,dp(18),0);b.setMinWidth(0);b.setMinimumWidth(0);
   b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
   Runnable paint=()->{boolean lit=primary||b.isFocused()&&tv;b.setTextColor(lit?ON_ACCENT:TEXT);b.setBackground(b.isFocused()&&tv?bg(primary?0xffffffff:ACCENT,14,2,0xffffffff):primary?bg(ACCENT,14):bg(RAISED,14,1,STROKE));};
@@ -98,6 +98,8 @@ public class MainActivity extends Activity {
   b.setLayoutParams(new LinearLayout.LayoutParams(-2,dp(tv?50:46)));
   return b;
  }
+ // Квадратная кнопка с одним значком: без боковых отступов, иначе значок в неё не помещается.
+ Button iconButton(String icon,String name,Runnable click){Button b=pill(icon,false,click);b.setTextSize(20);b.setPadding(0,0,0,0);b.setGravity(Gravity.CENTER);b.setContentDescription(name);return b;}
  TextView chip(String title,boolean selected,Runnable click){
   // На ТВ выбранный вариант обведён, а залит только тот, на котором фокус пульта — иначе их не отличить.
   TextView t=bold(title,14,selected&&!tv?ON_ACCENT:TEXT);t.setGravity(Gravity.CENTER);t.setPadding(dp(14),0,dp(14),0);t.setFocusable(true);t.setDefaultFocusHighlightEnabled(false);t.setClickable(true);
@@ -207,7 +209,7 @@ public class MainActivity extends Activity {
   tabs=row();
   content=new FrameLayout(this);
   if(tv){tabs.setPadding(side(),dp(18),side(),dp(6));root.addView(tabs,new LinearLayout.LayoutParams(-1,-2));root.addView(content,new LinearLayout.LayoutParams(-1,0,1));}
-  else{root.addView(content,new LinearLayout.LayoutParams(-1,0,1));tabs.setBackgroundColor(0xf5080d17);tabs.setPadding(0,dp(4),0,dp(4));root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(60)));}
+  else{root.addView(content,new LinearLayout.LayoutParams(-1,0,1));tabs.setBackgroundColor(0xf5080a10);tabs.setPadding(0,dp(4),0,dp(4));root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(60)));}
   setContentView(root);
   renderTabs();
  }
@@ -228,7 +230,7 @@ public class MainActivity extends Activity {
   }
   for(int i=0;i<names.length;i++){
    int n=ids[i];LinearLayout t=column();t.setGravity(Gravity.CENTER);t.setClickable(true);t.setFocusable(true);t.setContentDescription(names[i]);
-   int color=shown==n?TEXT:0xff7d8496;
+   int color=shown==n?TEXT:MUTED;
    t.addView(new TabIcon(this,n,color),new LinearLayout.LayoutParams(dp(24),dp(24)));
    TextView label=text(names[i],11,color);label.setGravity(Gravity.CENTER);t.addView(label);
    t.setOnClickListener(v->{if(tab==n&&stack.size()>1){stack.subList(1,stack.size()).clear();stack.get(0).scrollY=0;generation++;stopTicker();stack.get(0).show.run();}else showTab(n);});
@@ -252,7 +254,7 @@ public class MainActivity extends Activity {
  }
  View header(String title,boolean backButton){
   LinearLayout h=row();h.setPadding(side(),0,side(),dp(4));
-  if(backButton&&!tv){Button b=pill("‹",false,this::back);b.setTextSize(22);b.setContentDescription("Назад");h.addView(b,new LinearLayout.LayoutParams(dp(46),dp(46)));h.addView(new View(this),new LinearLayout.LayoutParams(dp(12),1));}
+  if(backButton&&!tv){Button b=iconButton("‹","Назад",this::back);h.addView(b,new LinearLayout.LayoutParams(dp(46),dp(46)));h.addView(new View(this),new LinearLayout.LayoutParams(dp(12),1));}
   h.addView(bold(title,tv?24:22,TEXT),new LinearLayout.LayoutParams(0,-2,1));
   return h;
  }
@@ -261,12 +263,14 @@ public class MainActivity extends Activity {
  void stopTicker(){if(ticker!=null)handler.removeCallbacks(ticker);ticker=null;}
  void startTicker(java.util.function.BooleanSupplier busy){stopTicker();ticker=new Runnable(){public void run(){if(ticker==this&&active&&busy.getAsBoolean())handler.postDelayed(this,1000);}};if(active)handler.postDelayed(ticker,1000);}
  // setText перерисовывает надпись даже без изменений, поэтому меняем текст, только если он другой.
- static void changeText(TextView view,CharSequence value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
+ static void changeText(TextView view,CharSequence value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(Icons.of(value));}
 
  // ───────────── Карточки и полки ─────────────
  // Широкое окно (раскрытый складной телефон, планшет, свободное окно от 600 dp) — крупные постеры, как на iPad.
  boolean wide(){return !tv&&getResources().getConfiguration().screenWidthDp>=600;}
  int posterWidth(){return dp(tv?132:wide()?150:112);}
+ // Высота карточки полки при нынешнем размере шрифта — для заглушек, чтобы полки не прыгали, когда придут постеры.
+ int cardHeight(){View c=card(new JSONObject(),posterWidth(),-1," ",false);c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);return c.getMeasuredHeight();}
  View card(JSONObject item,int width,float progress,String caption,boolean resume){
   LinearLayout c=column();c.setId(View.generateViewId());c.setFocusable(true);c.setDefaultFocusHighlightEnabled(false);c.setClickable(true);c.setContentDescription(Api.title(item));c.setPadding(0,dp(4),0,dp(4));
   FrameLayout frame=new FrameLayout(this);frame.setBackground(bg(SURFACE,12));frame.setClipToOutline(true);
@@ -274,7 +278,7 @@ public class MainActivity extends Activity {
   poster(img,item.optString("posterUrlSmall"),item.optString("posterUrl"),(int)(width*1.5f));
   State.withMal(this,item);int mal=item.optInt("myAnimeListId");
   LinearLayout tags=column();{FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);lp.setMargins(dp(6),dp(6),0,0);frame.addView(tags,lp);}
-  if(State.hasNew(this,item.optInt("id"))){TextView n=bold("НОВАЯ СЕРИЯ",9,ON_ACCENT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(FRESH,999));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(0,0,0,dp(4));tags.addView(n,lp);}
+  if(State.hasNew(this,item.optInt("id"))){TextView n=bold("Новая серия",10,ON_ACCENT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(FRESH,999));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(0,0,0,dp(4));tags.addView(n,lp);}
   // Вышло серий / всего у онгоинга (данные Шикимори).
   if(mal>0){Shikimori.want(this,mal);TextView n=bold("",10,TEXT);n.setPadding(dp(6),dp(2),dp(6),dp(2));n.setBackground(bg(0xd9040508,6));tags.addView(n,new LinearLayout.LayoutParams(-2,-2));
    Runnable show=()->{String t=Shikimori.airedText(mal);changeText(n,t);n.setVisibility(t.isEmpty()?View.GONE:View.VISIBLE);};show.run();live(n,show);}
@@ -364,7 +368,7 @@ public class MainActivity extends Activity {
   View box=(View)items.getParent().getParent();
   JSONArray cached=shelves.get(key);
   if(cached!=null){if(cached.length()==0)box.setVisibility(View.GONE);fillShelf(items,cached,exclude);return;}
-  for(int i=0;i<5;i++){View s=new View(this);s.setBackground(bg(SURFACE,12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(posterWidth(),(int)(posterWidth()*1.5f)+dp(48));lp.rightMargin=dp(12);items.addView(s,lp);}
+  int h=cardHeight();for(int i=0;i<5;i++){FrameLayout s=new FrameLayout(this);View p=new View(this);p.setBackground(bg(SURFACE,12));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(-1,(int)(posterWidth()*1.5f));pp.topMargin=dp(4);s.addView(p,pp);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(posterWidth(),h);lp.rightMargin=dp(12);items.addView(s,lp);}
   int gen=generation;
   loadShelf(params,a->{if(gen!=generation)return;items.removeAllViews();if(a==null||a.length()==0){box.setVisibility(View.GONE);return;}fillShelf(items,a,exclude);});
  }
@@ -428,7 +432,8 @@ public class MainActivity extends Activity {
   remoteShelf(body,"Фэнтези",Api.params("genres","10"),0);
   remoteShelf(body,"Детективы",Api.params("genres","7"),0);
  }
- String lastEpisodeTitle(JSONObject item){try{SharedPreferences lp=State.lastPlay(this);JSONObject ep=new JSONObject(lp.getString("episode","{}"));if(ep.optInt("id")==State.episodes(this).getInt("last-"+item.optInt("id"),0))return ep.optString("episodeFull");}catch(Exception ignored){}return "Продолжить";}
+ String lastEpisodeTitle(JSONObject item){try{SharedPreferences lp=State.lastPlay(this);JSONObject ep=new JSONObject(lp.getString("episode","{}"));if(ep.optInt("id")==State.episodes(this).getInt("last-"+item.optInt("id"),0))return ep.optString("episodeFull");}catch(Exception ignored){}
+  String saved=State.lastTitle(this,item.optInt("id"));return !saved.isEmpty()?saved:item.optInt("year")>0?""+item.optInt("year"):item.optString("typeTitle");}
  // Баннер: одно из лучших аниме, которые сейчас выходят.
  void hero(FrameLayout hero,JSONArray a){
   hero.removeAllViews();
@@ -453,7 +458,7 @@ public class MainActivity extends Activity {
   TextView metaLine=text("",13,MUTED);metaLine.setSingleLine(true);metaLine.setText(meta(item,join(item.optString("typeTitle"),item.optInt("year")>0?""+item.optInt("year"):"",genresText(item,2))));
   Button play=pill(started?"▶  Продолжить":"▶  Смотреть",true,()->openDetail(item,false));
   Button list=pill(isFavorite(item)?"✓  В списке":"＋  Мой список",false,null);
-  list.setOnClickListener(v->{toggleFavorite(item);list.setText(isFavorite(item)?"✓  В списке":"＋  Мой список");});
+  list.setOnClickListener(v->{toggleFavorite(item);list.setText(Icons.of(isFavorite(item)?"✓  В списке":"＋  Мой список"));});
   cover.setOnClickListener(v->openDetail(item,false));
   if(sideBySide){
    LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(side(),dp(10),side(),dp(10));
@@ -631,9 +636,8 @@ public class MainActivity extends Activity {
  boolean autoResume;
  void openDetail(JSONObject item,boolean resume){autoResume=resume;push(()->detailScreen(item));}
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
- TextView scoreBox(String label,double v){return scoreBox(label,v,2);}
- TextView scoreBox(String label,double v,int digits){
-  android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder(String.format(Locale.forLanguageTag("ru"),"%."+digits+"f",v));
+ TextView scoreBox(String label,double v){
+  android.text.SpannableStringBuilder b=new android.text.SpannableStringBuilder(String.format(Locale.forLanguageTag("ru"),"%.1f",v));
   b.setSpan(new android.text.style.ForegroundColorSpan(scoreColor(v)),0,b.length(),33);b.setSpan(new android.text.style.RelativeSizeSpan(1.7f),0,b.length(),33);b.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,b.length(),33);
   b.append("\n").append(label);
   TextView t=text("",10,MUTED);t.setText(b);t.setLineSpacing(0,.95f);t.setPadding(dp(10),dp(5),dp(10),dp(6));t.setBackground(bg(RAISED,10));
@@ -666,7 +670,7 @@ public class MainActivity extends Activity {
  void shikiWrite(Button button,JSONObject item,Job job){
   button.setEnabled(false);button.setText("Сохраняю…");
   Shikimori.work.execute(()->{String err=null;try{job.run();}catch(Exception e){err=e.getMessage();}String m=err;
-   runOnUiThread(()->{button.setEnabled(true);button.setText(rateTitle(item));if(m!=null)toast(m);});});
+   runOnUiThread(()->{button.setEnabled(true);button.setText(Icons.of(rateTitle(item)));if(m!=null)toast(m);});});
  }
  void detailScreen(JSONObject item){
   boolean resume=autoResume;autoResume=false;int gen0=generation;
@@ -686,12 +690,12 @@ public class MainActivity extends Activity {
   JSONObject[] full={item};
   // Шикимори (она же MyAnimeList) и IMDb с seriesgraph.com; IMDb приходит позже.
   Runnable paintScores=()->{scoreRow.removeAllViews();int mal=full[0].optInt("myAnimeListId");double s=Shikimori.score(mal),im=Imdb.get(this,mal);
-   if(s>0)scoreRow.addView(scoreBox("Shikimori",s,2));if(im>0)scoreRow.addView(scoreBox("IMDb",im,1));
+   if(s>0)scoreRow.addView(scoreBox("Shikimori",s));if(im>0)scoreRow.addView(scoreBox("IMDb",im));
    if(Shikimori.hasUhd(item.optInt("id"))){TextView u=bold("4K",12,ON_ACCENT);u.setPadding(dp(8),dp(3),dp(8),dp(3));u.setBackground(bg(ACCENT,6));scoreRow.addView(u);}};
   paintScores.run();live(scoreRow,paintScores);
   {int mal=item.optInt("myAnimeListId"),genImdb=generation;if(mal>0)io.execute(()->{double before=Imdb.get(this,mal),v=Imdb.load(this,mal);if(v!=before)runOnUiThread(()->{if(genImdb==generation)paintScores.run();});});}Shikimori.wantUhd(this,item.optInt("id"));if(item.optInt("myAnimeListId")>0)Shikimori.want(this,item.optInt("myAnimeListId"));
   info.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
-  if(!tv){Button back=pill("‹",false,this::back);back.setTextSize(22);back.setContentDescription("Назад");FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(46),dp(46));bp.setMargins(side(),dp(4),0,0);head.addView(info,new FrameLayout.LayoutParams(-1,top));head.addView(back,bp);}
+  if(!tv){Button back=iconButton("‹","Назад",this::back);FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(46),dp(46));bp.setMargins(side(),dp(4),0,0);head.addView(info,new FrameLayout.LayoutParams(-1,top));head.addView(back,bp);}
   else head.addView(info,new FrameLayout.LayoutParams(-1,top));
 
   LinearLayout actions=column();actions.setPadding(side(),dp(12),side(),0);body.addView(actions);
@@ -703,7 +707,7 @@ public class MainActivity extends Activity {
   LinearLayout second=row();
   if(tv){actions.removeView(play);actions.removeView(playProgress);second.addView(play);second.addView(new View(this),new LinearLayout.LayoutParams(dp(12),1));}
   actions.addView(second);
-  Button fav=pill(isFavorite(item)?"✓  В списке":"＋  Мой список",false,null);fav.setOnClickListener(v->{toggleFavorite(item);fav.setText(isFavorite(item)?"✓  В списке":"＋  Мой список");});
+  Button fav=pill(isFavorite(item)?"✓  В списке":"＋  Мой список",false,null);fav.setOnClickListener(v->{toggleFavorite(item);fav.setText(Icons.of(isFavorite(item)?"✓  В списке":"＋  Мой список"));});
   second.addView(fav,new LinearLayout.LayoutParams(tv?-2:0,dp(tv?50:46),tv?0:1));
   Button all=null;
   if(!tv){second.addView(new View(this),new LinearLayout.LayoutParams(dp(10),1));all=pill("↓  Скачать все",false,()->{});second.addView(all,new LinearLayout.LayoutParams(0,dp(46),1));}
@@ -785,7 +789,7 @@ public class MainActivity extends Activity {
   JSONObject e=resumeEpisode(item);
   if(e==null){play.setText("Нет серий");return;}
   int last=State.episodes(this).getInt("last-"+item.optInt("id"),0);if(last!=e.optInt("id")&&!State.episodes(this).getBoolean("done-"+last,false))last=0;boolean done=State.episodes(this).getBoolean("done-"+e.optInt("id"),false);
-  play.setText("▶  "+(last==0?"Смотреть · ":done?"Пересмотреть · ":"Продолжить · ")+e.optString("episodeFull"));
+  play.setText(Icons.of("▶  "+(last==0?"Смотреть · ":done?"Пересмотреть · ":"Продолжить · ")+e.optString("episodeFull")));
   play.setOnClickListener(v->startEpisode(item,e,false,status));
   // Запомненный перевод: серии включаются с ним без вопроса, «Сменить» открывает список.
   String remembered=State.episodes(this).getString("tr-"+item.optInt("id"),"");
@@ -795,7 +799,7 @@ public class MainActivity extends Activity {
     TextView change=chip("Сменить",false,()->startEpisode(item,e,false,true,status));trRow.addView(change,new LinearLayout.LayoutParams(-2,dp(tv?40:36)));}}
   progress.removeAllViews();float f=State.fraction(this,e.optInt("id"));
   if(f>0&&f<1){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(3));lp.setMargins(dp(30),dp(6),dp(30),0);progress.addView(progressLine(f),lp);}
-  if(all!=null){Set<Integer> have=Downloads.ids(this);int n=0;for(JSONObject x:episodes)if(have.contains(x.optInt("id")))n++;all.setText(n>0?"✓  Скачано "+n:"↓  Скачать все");
+  if(all!=null){Set<Integer> have=Downloads.ids(this);int n=0;for(JSONObject x:episodes)if(have.contains(x.optInt("id")))n++;all.setText(Icons.of(n>0?"✓  Скачано "+n:"↓  Скачать все"));
    all.setOnClickListener(v->{Set<Integer> now=Downloads.ids(this);for(JSONObject x:episodes)if(!now.contains(x.optInt("id"))){translations(item,x,false,true,true,status);return;}status.setText("Все серии уже скачаны — они во вкладке «Загрузки»");});}
  }
  LinearLayout trRow;
@@ -920,7 +924,7 @@ public class MainActivity extends Activity {
  // Список переводов: основные сразу, другие языки — по пункту «Другие языки».
  void chooseTranslation(String title,ArrayList<JSONObject> main,ArrayList<JSONObject> others,String remembered,Pick pick){
   ArrayList<String> names=new ArrayList<>();for(JSONObject t:main)names.add((signature(t).equals(remembered)?"★ ":"")+trLabel(t));
-  if(!others.isEmpty())names.add("Другие языки · "+others.size()+" ›");
+  if(!others.isEmpty())names.add("Другие языки · "+others.size());
   new AlertDialog.Builder(this).setTitle(title).setItems(names.toArray(new String[0]),(d,n)->{
    if(n<main.size()){pick.run(main.get(n));return;}
    ArrayList<JSONObject> all=new ArrayList<>(main);all.addAll(others);chooseTranslation(title,all,new ArrayList<>(),remembered,pick);
@@ -948,7 +952,7 @@ public class MainActivity extends Activity {
  void rememberPlay(JSONObject item,JSONObject ep,JSONObject tr){
   JSONObject card=cardOnly(item);
   State.lastPlay(this).edit().putString("item",card.toString()).putString("episode",ep.toString()).putString("translation",tr.toString()).putLong("t",State.now()).apply();
-  State.episodes(this).edit().putInt("last-"+item.optInt("id"),ep.optInt("id")).putString("tr-"+item.optInt("id"),signature(tr)).putLong("stamp-"+item.optInt("id"),State.now()).apply();
+  State.episodes(this).edit().putInt("last-"+item.optInt("id"),ep.optInt("id")).putString("tr-"+item.optInt("id"),signature(tr)).putLong("stamp-"+item.optInt("id"),State.now()).putString("eptitle-"+item.optInt("id"),ep.optInt("id")+"|"+ep.optString("episodeFull")).apply();
   saveItem("history",card,false);saveContinuePoster(card);
  }
  void play(JSONObject item,JSONObject ep,JSONObject tr,TextView status){
@@ -1096,9 +1100,9 @@ public class MainActivity extends Activity {
   io.execute(()->{try{JSONObject me=(JSONObject)Api.get(this,"me",Api.params(),true);runOnUiThread(()->{if(gen!=generation)return;
     name.setText(me.optString("name","Anime 365"));
     if(me.optBoolean("isPremium")){Date until=null;try{java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US);f.setTimeZone(TimeZone.getTimeZone("Europe/Moscow"));until=f.parse(me.optString("premiumUntil"));}catch(Exception ignored){}
-     sub.setText(until==null?"✓ Подписка активна":"✓ Подписка активна до "+new java.text.SimpleDateFormat("d MMMM yyyy",Locale.forLanguageTag("ru")).format(until));sub.setTextColor(SCORE_HIGH);sub.setTypeface(Typeface.DEFAULT_BOLD);
+     sub.setText(Icons.of(until==null?"✓ Подписка активна":"✓ Подписка активна до "+new java.text.SimpleDateFormat("d MMMM yyyy",Locale.forLanguageTag("ru")).format(until)));sub.setTextColor(SCORE_HIGH);sub.setTypeface(Typeface.DEFAULT_BOLD);
      if(until!=null){long days=(until.getTime()-System.currentTimeMillis())/86400000L;left.setText(days>0?"Осталось "+days+" дн.":"Срок заканчивается сегодня");left.setTextColor(days<14?FRESH:MUTED);}}
-    else{sub.setText("✕ Подписки нет — видео в высоком качестве и загрузки могут быть недоступны");sub.setTextColor(DANGER);}});}
+    else{sub.setText(Icons.of("✕ Подписки нет — видео в высоком качестве и загрузки могут быть недоступны"));sub.setTextColor(DANGER);}});}
    catch(Exception e){runOnUiThread(()->{if(gen==generation)sub.setText(e.getMessage());});}});
 
   LinearLayout servers=panel(body);
@@ -1129,6 +1133,14 @@ public class MainActivity extends Activity {
   body.addView(bottom);
   TextView v=text("Yoru "+version(),12,MUTED);v.setPadding(side(),dp(14),side(),0);body.addView(v);
   if(tv)toggle.post(toggle::requestFocus);
+ }
+ // Нажимаемая строка-карточка: название и стрелка.
+ View linkRow(LinearLayout body,String title,Runnable click){
+  LinearLayout r=row();r.setId(View.generateViewId());r.setPadding(dp(16),dp(14),dp(12),dp(14));r.setClickable(true);r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setContentDescription(title);
+  r.addView(text(title,16,TEXT),new LinearLayout.LayoutParams(0,-2,1));r.addView(bold("›",16,MUTED));
+  Runnable paint=()->r.setBackground(r.isFocused()&&tv?bg(0xff222a38,14,2,0xffffffff):bg(0x9911151d,14,1,STROKE));paint.run();
+  r.setOnFocusChangeListener((v,f)->paint.run());r.setOnClickListener(v->click.run());
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(12));body.addView(r,lp);return r;
  }
  LinearLayout panel(LinearLayout body){LinearLayout p=column();p.setPadding(dp(16),dp(14),dp(16),dp(14));p.setBackground(bg(0x9911151d,14,1,STROKE));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(side(),0,side(),dp(12));body.addView(p,lp);return p;}
  // Серверы подписаны по порядку в списке: после проверки «Сервер 1» — самый быстрый.

@@ -22,9 +22,13 @@ final class State {
  static List<Integer> regular(List<JSONObject> eps){boolean tv=false;for(JSONObject e:eps)tv|="tv".equals(e.optString("episodeType"));List<Integer> ids=new ArrayList<>();
   for(JSONObject e:eps){String t=e.optString("episodeType");if(e.optInt("isActive",1)==1&&(tv?"tv".equals(t):!"preview".equals(t)&&!"special".equals(t)))ids.add(e.optInt("id"));}return ids;}
  // Досмотренным считается аниме, у которого просмотрена последняя из вышедших серий (пропущенные в начале не мешают).
- static void rememberEpisodes(Context c,int sid,List<JSONObject> eps){List<Integer> ids=regular(eps);episodes(c).edit().putInt("final-"+sid,ids.isEmpty()?0:ids.get(ids.size()-1)).putLong("final-ts-"+sid,now()).apply();}
+ static void rememberEpisodes(Context c,int sid,List<JSONObject> eps){List<Integer> ids=regular(eps);int last=episodes(c).getInt("last-"+sid,0);
+  if(last!=0)for(JSONObject e:eps)if(e.optInt("id")==last)episodes(c).edit().putString("eptitle-"+sid,last+"|"+e.optString("episodeFull")).apply();
+  episodes(c).edit().putInt("final-"+sid,ids.isEmpty()?0:ids.get(ids.size()-1)).putLong("final-ts-"+sid,now()).apply();}
  // Список серий старше 12 часов перечитывается: у онгоинга могла выйти новая серия, и аниме вернётся на полку.
  static boolean knows(Context c,int sid){return now()-episodes(c).getLong("final-ts-"+sid,0)<12*3600*1000L;}
+ // Название последней начатой серии — если оно записано именно для неё (серию могли сменить на другом устройстве).
+ static String lastTitle(Context c,int sid){String s=episodes(c).getString("eptitle-"+sid,"");String p=episodes(c).getInt("last-"+sid,0)+"|";return s.startsWith(p)?s.substring(p.length()):"";}
  static boolean finished(Context c,int sid){int f=episodes(c).getInt("final-"+sid,0);return f!=0&&episodes(c).getBoolean("done-"+f,false);}
  static JSONArray list(Context c,String key){try{return new JSONArray(library(c).getString(key,"[]"));}catch(Exception e){return new JSONArray();}}
  // Записи истории и избранного из старых версий сохранены без myAnimeListId — без него нет плитки статуса и отправки

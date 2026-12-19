@@ -259,7 +259,7 @@ struct MangaTitleView: View {
                 Text(([current.source.title, current.meta].filter { !$0.isEmpty }).joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.meta).lineLimit(2)
                 // Оценка Шикимори, если тайтл там есть; нажатие открывает его страницу.
                 if let sc = shiki.mangaScore(current), sc.score > 0, let url = Shikimori.mangaURL(current) {
-                    Link(destination: url) { ScoreBox(label: "Shikimori ↗", value: sc.score) }.padding(.top, 2)
+                    Link(destination: url) { ScoreBox(label: "Shikimori", value: sc.score, link: true) }.padding(.top, 2)
                 }
                 if offline { Label("Без сети — показаны скачанные главы", systemImage: "wifi.slash").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.fresh) }
             }

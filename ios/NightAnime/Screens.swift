@@ -91,16 +91,19 @@ struct RootView: View {
 }
 extension View {
     func routes() -> some View {
+        // Общий фон нужен и вложенным экранам: без него они чисто чёрные, и под шапкой страницы видна граница.
         navigationDestination(for: Route.self) { r in
-            switch r {
-            case .title(let item, let resume): TitleView(item: item, autoResume: resume)
-            case .shelf(let s): ShelfGridView(shelf: s)
-            case .schedule: ScheduleView()
-            case .search: SearchView()
-            case .manga(let m): MangaTitleView(item: m)
-            }
+            Group {
+                switch r {
+                case .title(let item, let resume): TitleView(item: item, autoResume: resume)
+                case .shelf(let s): ShelfGridView(shelf: s)
+                case .schedule: ScheduleView()
+                case .search: SearchView()
+                case .manga(let m): MangaTitleView(item: m)
+                }
+            }.background(NightBackground())
         }
-        .navigationDestination(for: MangaItem.self) { MangaTitleView(item: $0) }
+        .navigationDestination(for: MangaItem.self) { MangaTitleView(item: $0).background(NightBackground()) }
         .background(NightBackground())
         .toolbarBackground(Night.bg.opacity(0.92), for: .navigationBar)
     }
@@ -144,13 +147,14 @@ struct ScoreChip: View {
     let item: AnimeItem
     var body: some View {
         let s = shiki.score(item) ?? 0
-        HStack(spacing: 7) {
+        // Пока оценки нет, вид пустой, но на месте: иначе onAppear не сработает и оценку никто не запросит.
+        ZStack(alignment: .leading) {
             Color.clear.frame(width: 0, height: 0)
             if s > 0 { Self.score(s, "Shiki") }
         }.onAppear { shiki.want(item) }
     }
     static func color(_ v: Double) -> Color { v >= 8 ? Night.scoreHigh : v >= 6.5 ? Night.scoreMid : Night.scoreLow }
-    static func text(_ v: Double, _ digits: Int = 1) -> String { String(format: "%.\(digits)f", v).replacingOccurrences(of: ".", with: ",") }
+    static func text(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
     static func score(_ v: Double, _ label: String) -> some View {
         HStack(spacing: 2) {
             Text(label).font(.system(size: 9, weight: .heavy)).foregroundStyle(Night.muted)
@@ -163,19 +167,22 @@ struct CardMeta: View {
     @ObservedObject var shiki = Shikimori.shared
     let item: AnimeItem
     var body: some View {
-        ScoreChip(item: item).layoutPriority(1)
-        Text(item.year > 0 ? "\(item.year)" : item.kind).foregroundStyle(Night.muted)
+        // Отступ — только когда оценка есть: иначе год сдвигался относительно названия.
+        HStack(spacing: 0) {
+            ScoreChip(item: item).padding(.trailing, (shiki.score(item) ?? 0) > 0 ? 6 : 0).layoutPriority(1)
+            Text(item.year > 0 ? "\(item.year)" : item.kind).foregroundStyle(Night.muted)
+        }
     }
 }
 // Крупная оценка на странице аниме и манги.
 struct ScoreBox: View {
     let label: String
     let value: Double
-    var digits = 2
+    var link = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(ScoreChip.text(value, digits)).font(.system(size: 17, weight: .heavy)).monospacedDigit().foregroundStyle(ScoreChip.color(value))
-            Text(label).font(.system(size: 10, weight: .semibold)).foregroundStyle(Night.muted)
+            Text(ScoreChip.text(value)).font(.system(size: 17, weight: .heavy)).monospacedDigit().foregroundStyle(ScoreChip.color(value))
+            HStack(spacing: 3) { Text(label); if link { Image(systemName: "arrow.up.right") } }.font(.system(size: 10, weight: .semibold)).foregroundStyle(Night.muted)
         }.padding(.horizontal, 9).padding(.vertical, 5).background(Night.raised, in: RoundedRectangle(cornerRadius: 9)).overlay(RoundedRectangle(cornerRadius: 9).stroke(Night.stroke))
         .accessibilityElement(children: .combine)
     }
@@ -250,7 +257,7 @@ struct PosterCard: View {
             .overlay(alignment: .bottomTrailing) { if let mark { StatusCorner(mark: mark) } }
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if store.hasNew(item) { Text("НОВАЯ СЕРИЯ").font(.system(size: 9, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.fresh, in: Capsule()) }
+                    if store.hasNew(item) { Text("Новая серия").font(.system(size: 10, weight: .bold)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.fresh, in: Capsule()) }
                     if let aired = scores.aired(item) { AiredBadge(text: aired) }
                 }.padding(6)
             }
@@ -397,7 +404,7 @@ struct HomeView: View {
                 if !continueItems.isEmpty {
                     ShelfRow(title: "Продолжить просмотр") {
                         ForEach(continueItems) { item in
-                            NavigationLink(value: Route.title(item)) { PosterCard(item: item, progress: max(0.02, store.fraction(store.lastEpisode(item))), caption: store.lastEpisodeTitle(item) ?? "Продолжить") }.buttonStyle(.plain)
+                            NavigationLink(value: Route.title(item)) { PosterCard(item: item, progress: max(0.02, store.fraction(store.lastEpisode(item))), caption: store.lastEpisodeTitle(item)) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -1020,8 +1027,9 @@ struct DetailView: View {
     }
     var header: some View {
         ZStack(alignment: .bottomLeading) {
-            BlurredBackdrop(url: shown.posterSmall, radius: 24).frame(height: 330).frame(maxWidth: .infinity).opacity(0.6)
-            LinearGradient(colors: [Night.bg.opacity(0.2), Night.bg.opacity(0.7), Night.bg], startPoint: .top, endPoint: .bottom)
+            // Размытие рисуется шире картинки — обрезаем по шапке, а саму шапку тянем до краёв экрана (вырез сбоку у iPhone Duo).
+            BlurredBackdrop(url: shown.posterSmall, radius: 24).frame(height: 330).frame(maxWidth: .infinity).clipped().opacity(0.6).ignoresSafeArea(edges: .horizontal)
+            LinearGradient(colors: [Night.bg.opacity(0.2), Night.bg.opacity(0.7), Night.bg], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .horizontal)
             HStack(alignment: .bottom, spacing: 16) {
                 CachedPoster(url: shown.poster, fill: true).frame(width: Metrics.regular(sizeClass) ? 170 : 124, height: Metrics.regular(sizeClass) ? 255 : 186).clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke)).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
@@ -1029,7 +1037,7 @@ struct DetailView: View {
                     Text(shown.title).font(.system(size: Metrics.regular(sizeClass) ? 30 : 22, weight: .heavy)).foregroundStyle(Night.text).lineLimit(4).minimumScaleFactor(0.8)
                     HStack(spacing: 8) {
                         if let s = shiki.score(shown), s > 0 { ScoreBox(label: "Shikimori", value: s) }
-                        if let v = imdb.value(shown.malId) { ScoreBox(label: "IMDb", value: v, digits: 1) }
+                        if let v = imdb.value(shown.malId) { ScoreBox(label: "IMDb", value: v) }
                         if uhd { UHDBadge() }
                     }
                     Text([shown.kind, shown.year > 0 ? "\(shown.year)" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.muted)
@@ -1338,7 +1346,7 @@ struct TranslationSheet: View {
                     Text(t.name.isEmpty ? (t.kind == "raw" ? "Японская дорожка без перевода" : "Без названия") : t.name).multilineTextAlignment(.leading).lineLimit(2)
                     Spacer()
                     if t.bd { Text("BD").font(.system(size: 11, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 5).padding(.vertical, 2).background(Night.progress, in: RoundedRectangle(cornerRadius: 4)).accessibilityLabel("Blu-ray") }
-                    if t.height >= 2160 { Text("4K").font(.system(size: 11, weight: .heavy)).padding(.horizontal, 5).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).stroke(Night.muted)) }
+                    if t.height >= 2160 { UHDBadge() }
                     if picked == nil, t.signature == remembered { Image(systemName: "star.fill").foregroundStyle(Night.fresh).accessibilityLabel("Вы смотрели с этим переводом") }
                 }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(PillStyle())
