@@ -112,6 +112,14 @@ body.keys .card.kf .t { color: var(--accent); }
 .chip { height: 34px; padding: 0 14px; border-radius: 17px; background: var(--surface); border: 1px solid var(--stroke); color: #d8deea; font-weight: 500; font-size: 13px; }
 .chip:hover { background: var(--hover-raised); }
 .chip.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+#filter-bar .chip { display: inline-flex; align-items: center; gap: 8px; }
+#filter-bar svg { width: 16px; height: 16px; }
+#filter-bar .on svg { width: 12px; height: 12px; stroke-width: 2.5; }
+#filter-bar .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.filters h4 { margin: 20px 0 8px; font-size: 14px; font-weight: 600; }
+.filters .hint { margin: -4px 0 8px; }
+.filters .chips { margin-bottom: 0; }
+.filters + .actions { position: sticky; bottom: -22px; margin: 20px -22px -22px; padding: 14px 22px; background: var(--sheet); border-top: 1px solid var(--stroke); }
 .tabs { display: inline-flex; background: var(--surface); border-radius: 12px; padding: 4px; margin-bottom: 24px; }
 .tabs button { padding: 8px 18px; border-radius: 8px; color: var(--muted); font-weight: 600; }
 .tabs button.on { background: var(--raised); color: var(--text); }

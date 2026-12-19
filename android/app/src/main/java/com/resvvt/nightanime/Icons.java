@@ -6,7 +6,7 @@ import android.text.style.ReplacementSpan;
 // Значки внутри надписей и кнопок. Символы шрифта (▶ ↓ ‹ ✓ …) на каждом телефоне выглядят по-своему, поэтому рисуем их
 // линиями — как значки вкладок. Цвет и размер значок берёт у надписи, так что фокус и состояние перекрашивать отдельно не нужно.
 final class Icons {
- private static final String ALL="‹›⌄▶Ⅱ↓↑↗＋✓✕↻";
+ private static final String ALL="‹›⌄▶Ⅱ↓↑↗＋✓✕↻≡";
  static CharSequence of(CharSequence s){
   if(s==null)return "";SpannableString b=null;
   for(int i=0;i<s.length();i++)if(ALL.indexOf(s.charAt(i))>=0){if(b==null)b=new SpannableString(s);b.setSpan(new Icon(s.charAt(i)),i,i+1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}
@@ -32,6 +32,7 @@ final class Icons {
     case '＋':go(12,5);to(12,19);go(5,12);to(19,12);break;
     case '✓':go(5,12.5f);to(9.5f,17);to(19,7.5f);break;
     case '✕':go(6,6);to(18,18);go(18,6);to(6,18);break;
+    case '≡':go(4,7);to(20,7);go(7.5f,12);to(16.5f,12);go(10.5f,17);to(13.5f,17);break;
     default:path.addArc(5,5,19,19,-40,290);go(18,4);to(17.8f,8);to(13.8f,7.8f);
    }
    line.setColor(p.getColor());line.setStyle(fill?Paint.Style.FILL_AND_STROKE:Paint.Style.STROKE);line.setStrokeWidth(fill?1.5f:2.2f);

@@ -233,6 +233,8 @@ enum Vault {
         if let dir = QA.value("--fixtures") { return offset > 0 ? [] : Fixtures.items(dir).shuffled(seed: params.description) }
         #endif
         var p = params; p["limit"] = "\(limit)"; p["offset"] = "\(offset)"; p["isActive"] = "1"
+        // Сервер больше не понимает genres= и отдаёт общий список; жанры работают только через chips (все сразу, «и»).
+        if let genres = p.removeValue(forKey: "genres") { p["chips"] = (["genre@=\(genres)"] + [p["chips"]].compactMap { $0 }).joined(separator: ";") }
         if p["fields"] == nil { p["fields"] = Self.cardFields }
         let a = try await request("series", p) as? [[String: Any]] ?? []
         return a.filter { ($0["isHentai"] as? Int ?? 0) == 0 }.map(AnimeItem.init)

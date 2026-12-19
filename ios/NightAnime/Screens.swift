@@ -16,9 +16,10 @@ enum Shelves {
          genre(4, "Комедия"), genre(62, "Исекай"), genre(36, "Повседневность"), genre(10, "Фэнтези"), genre(7, "Детективы")]
     }
     static func genre(_ id: Int, _ title: String) -> Shelf { Shelf(title: title, params: ["genres": "\(id)"]) }
-    static let genres: [Genre] = [(1, "Экшен"), (2, "Приключения"), (4, "Комедия"), (8, "Драма"), (10, "Фэнтези"), (22, "Романтика"), (24, "Фантастика"), (36, "Повседневность"),
-                                  (62, "Исекай"), (7, "Детектив"), (37, "Сверхъестественное"), (23, "Школа"), (30, "Спорт"), (18, "Меха"), (40, "Психологическое"), (41, "Триллер"),
-                                  (13, "Исторический"), (19, "Музыка"), (63, "Ияшикей"), (76, "Выживание")].map { Genre(id: $0.0, title: $0.1) }
+    static let genres: [Genre] = [(1, "Экшен"), (2, "Приключения"), (4, "Комедия"), (8, "Драма"), (10, "Фэнтези"), (22, "Романтика"), (24, "Фантастика"), (36, "Повседневность"), (62, "Исекай"), (7, "Детектив"),
+                                  (37, "Сверхъестественное"), (23, "Школа"), (30, "Спорт"), (18, "Меха"), (40, "Психологическое"), (41, "Триллер"), (14, "Ужасы"), (13, "Исторический"), (19, "Музыка"), (63, "Ияшикей"),
+                                  (76, "Выживание"), (27, "Сёнен"), (42, "Сейнен"), (25, "Сёдзё"), (43, "Дзёсей"), (38, "Военное"), (17, "Боевые искусства"), (31, "Супер сила"), (29, "Космос"), (82, "Городское фэнтези"),
+                                  (6, "Демоны"), (32, "Вампиры"), (21, "Самураи"), (66, "Махо-сёдзё"), (72, "Реинкарнация"), (78, "Путешествие во времени"), (20, "Пародия"), (35, "Гарем")].map { Genre(id: $0.0, title: $0.1) }
 }
 
 struct RootView: View {
@@ -444,11 +445,109 @@ struct Hero: View {
 
 // MARK: Поиск
 
+// Фильтры поиска. Без текста их применяет сервер; вместе с текстом он chips не учитывает, поэтому найденное отбираем здесь.
+struct SearchFilters: Hashable {
+    struct Period: Hashable { let title: String; let from: Int; let to: Int }
+    static let statuses = [("1", "Онгоинг"), ("0", "Завершён")]
+    static let kinds = [("tv", "ТВ-сериал"), ("movie", "Фильм"), ("ona", "ONA"), ("ova", "OVA"), ("special", "Спецвыпуск")]
+    static let seasons = ["Зима", "Весна", "Лето", "Осень"]
+    static var thisYear: Int { Calendar(identifier: .gregorian).component(.year, from: Date()) }
+    // С октября известен и зимний сезон следующего года.
+    static var periods: [Period] {
+        let last = thisYear + (Calendar(identifier: .gregorian).component(.month, from: Date()) >= 10 ? 1 : 0)
+        return stride(from: last, through: 2010, by: -1).map { Period(title: "\($0)", from: $0, to: $0) }
+            + [Period(title: "2000-е", from: 2000, to: 2009), Period(title: "1990-е", from: 1990, to: 1999), Period(title: "До 1990", from: 1900, to: 1989)]
+    }
+    var status: String?
+    var kinds: Set<String> = []
+    var season: String?
+    var period: Period?
+    var genres: Set<Int> = []
+    var isActive: Bool { self != SearchFilters() }
+    // Сезон бывает только у конкретного года: без него берём текущий, а с десятилетием сезон снимаем.
+    mutating func pick(season s: String) { season = season == s ? nil : s; if season != nil, period == nil || period!.from != period!.to { period = Period(title: "\(Self.thisYear)", from: Self.thisYear, to: Self.thisYear) } }
+    mutating func pick(period p: Period) { period = period == p ? nil : p; if period == nil || p.from != p.to { season = nil } }
+    private var kindCodes: Set<String> { kinds.contains("special") ? kinds.union(["tv_special"]) : kinds }
+    private var seasonYear: String? { season.flatMap { s in period.map { "\(s) \($0.from)" } } }
+    var params: [String: String] {
+        var p: [String: String] = [:], chips: [String] = []
+        if !genres.isEmpty { chips.append("genre@=" + genres.sorted().map(String.init).joined(separator: ",")) }
+        if !kinds.isEmpty { chips.append("type=" + kindCodes.sorted().joined(separator: ",")) }
+        if let seasonYear { p["season"] = seasonYear } else if let period { chips.append("yearseason=\(period.from)-\(period.to)") }
+        if let status { p["isAiring"] = status }
+        if !chips.isEmpty { p["chips"] = chips.joined(separator: ";") }
+        return p
+    }
+    func matches(_ item: AnimeItem) -> Bool {
+        let o = item.object
+        if let status, (o["isAiring"] as? NSNumber)?.stringValue != status { return false }
+        if !kinds.isEmpty, !kindCodes.contains(o["type"] as? String ?? "") { return false }
+        if let seasonYear { if item.season != seasonYear { return false } } else if let period, !(period.from...period.to).contains(item.year) { return false }
+        return genres.isSubset(of: Set(item.genres.map(\.id)))
+    }
+    struct Tag: Identifiable { let id: String; let title: String; let remove: (inout SearchFilters) -> Void }
+    var tags: [Tag] {
+        var t: [Tag] = []
+        if let status { t.append(Tag(id: "status", title: Self.statuses.first { $0.0 == status }?.1 ?? "") { $0.status = nil }) }
+        for (code, title) in Self.kinds where kinds.contains(code) { t.append(Tag(id: code, title: title) { $0.kinds.remove(code) }) }
+        if let season { t.append(Tag(id: "season", title: season) { $0.season = nil }) }
+        if let period { t.append(Tag(id: "period", title: period.title) { $0.period = nil; $0.season = nil }) }
+        for g in Shelves.genres where genres.contains(g.id) { t.append(Tag(id: "g\(g.id)", title: g.title) { $0.genres.remove(g.id) }) }
+        return t
+    }
+    var title: String { let t = tags; return t.count == 1 ? t[0].title : "По фильтрам" }
+}
+
+struct FiltersSheet: View {
+    @Binding var applied: SearchFilters
+    @Environment(\.dismiss) var dismiss
+    @State private var draft: SearchFilters
+    init(applied: Binding<SearchFilters>) { _applied = applied; _draft = State(initialValue: applied.wrappedValue) }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack { Text("Фильтры").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(PillStyle()) }.padding(20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    section("Статус") { ForEach(SearchFilters.statuses, id: \.0) { s in chip(s.1, draft.status == s.0) { draft.status = draft.status == s.0 ? nil : s.0 } } }
+                    section("Тип") { ForEach(SearchFilters.kinds, id: \.0) { k in chip(k.1, draft.kinds.contains(k.0)) { draft.kinds.formSymmetricDifference([k.0]) } } }
+                    section("Сезон") { ForEach(SearchFilters.seasons, id: \.self) { s in chip(s, draft.season == s) { draft.pick(season: s) } } }
+                    VStack(alignment: .leading, spacing: 10) {
+                        heading("Год").padding(.horizontal, 20)
+                        ScrollViewReader { proxy in
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) { ForEach(SearchFilters.periods, id: \.self) { p in chip(p.title, draft.period == p) { draft.pick(period: p) }.id(p) } }.padding(.horizontal, 20).padding(.vertical, 1)
+                            }.onAppear { if let p = draft.period { proxy.scrollTo(p, anchor: .center) } }
+                        }
+                    }
+                    section("Жанры", note: "Если выбрать несколько, покажем аниме, где есть все сразу") { ForEach(Shelves.genres) { g in chip(g.title, draft.genres.contains(g.id)) { draft.genres.formSymmetricDifference([g.id]) } } }
+                }.padding(.bottom, 20)
+            }
+            HStack(spacing: 10) {
+                Button("Сбросить") { draft = SearchFilters() }.buttonStyle(PillStyle()).disabled(!draft.isActive).opacity(draft.isActive ? 1 : 0.5)
+                Button { applied = draft; dismiss() } label: { Text("Показать").frame(maxWidth: .infinity) }.buttonStyle(PillStyle(primary: true))
+            }.padding(.horizontal, 20).padding(.vertical, 12)
+        }
+        .background(NightBackground()).presentationDetents([.large])
+    }
+    private func heading(_ t: String) -> some View { Text(t).font(.system(size: 17, weight: .semibold)).foregroundStyle(Night.text) }
+    private func chip(_ title: String, _ on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) { Chip(title: title, selected: on) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+    private func section<C: View>(_ title: String, note: String? = nil, @ViewBuilder _ chips: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            heading(title)
+            if let note { Text(note).font(.system(size: 13)).foregroundStyle(Night.muted) }
+            FlowLayout { chips() }
+        }.padding(.horizontal, 20)
+    }
+}
+
 struct SearchView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject var store: AnimeStore
     @State var query = ""
-    @State var genre: Genre?
+    @State var filters = SearchFilters()
+    @State var filtersOpen = false
     @State var items: [AnimeItem] = []
     @State var busy = false
     @State var message = ""
@@ -467,13 +566,12 @@ struct SearchView: View {
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Night.muted) }.accessibilityLabel("Очистить") }
                 }
                 .padding(.horizontal, 14).frame(height: 50).background(Night.raised, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke)).padding(.horizontal, 18)
+                filterBar
                 if query.isEmpty {
-                    FlowLayout {
-                        ForEach(Shelves.genres) { g in Button { genre = genre == g ? nil : g; focused = false } label: { Chip(title: g.title, selected: genre == g) }.buttonStyle(.plain) }
-                    }.padding(.horizontal, 18)
                     Text(header).font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text).padding(.horizontal, 18)
                     if !message.isEmpty { Text(message).foregroundStyle(Night.muted).padding(.horizontal, 18); Button("Повторить") { Task { await load(reset: true) } }.buttonStyle(PillStyle()).padding(.horizontal, 18) }
                     PosterGrid(items: items) { Task { await load(reset: false) } }
+                    if items.isEmpty && !busy && message.isEmpty && filters.isActive { EmptyState(icon: "line.3.horizontal.decrease.circle", title: "Ничего не нашлось", text: "Попробуйте убрать часть фильтров") }
                     if busy { ProgressView().frame(maxWidth: .infinity).padding() }
                 } else {
                     // Общий поиск: аниме, манга MangaLib и комиксы Com-X — каждый своим рядом.
@@ -493,7 +591,7 @@ struct SearchView: View {
                             }
                         }
                     }
-                    if items.isEmpty && manga.isEmpty && !busy && !mangaBusy && message.isEmpty { EmptyState(icon: "sparkle.magnifyingglass", title: "Ничего не нашлось", text: "Попробуйте другое название") }
+                    if items.isEmpty && manga.isEmpty && !busy && !mangaBusy && message.isEmpty { EmptyState(icon: "sparkle.magnifyingglass", title: "Ничего не нашлось", text: filters.isActive ? "Попробуйте другое название или уберите фильтры" : "Попробуйте другое название") }
                 }
                 if !query.isEmpty, !busy, let url = Shikimori.search(query) {
                     Link(destination: url) { Label("Найти «\(query)» на Шикимори", systemImage: "arrow.up.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.progress) }.padding(.horizontal, 18)
@@ -502,14 +600,15 @@ struct SearchView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Поиск").toolbarTitleDisplayMode(.inline)
-        .onChange(of: store.tab) { if store.tab == 5 && query.isEmpty { focused = true } }
+        .onChange(of: store.tab) { if store.tab == 5 && query.isEmpty && !filters.isActive { focused = true } }
         .onAppear {
             #if DEBUG
             if let q = QA.value("--search"), query.isEmpty, items.isEmpty { query = q; return }
             #endif
             if items.isEmpty && query.isEmpty { focused = true }
         }
-        .task(id: "\(query)|\(genre?.id ?? 0)") { do { try await Task.sleep(for: .milliseconds(query.isEmpty ? 0 : 350)); await load(reset: true) } catch {} }
+        .sheet(isPresented: $filtersOpen) { FiltersSheet(applied: $filters) }
+        .task(id: Request(query: query, filters: filters)) { do { try await Task.sleep(for: .milliseconds(query.isEmpty ? 0 : 350)); await load(reset: true) } catch {} }
         .task(id: query) {
             if let link = Shikimori.link(query) { await open(link); return }
             do { try await Task.sleep(for: .milliseconds(450)); await searchManga() } catch {}
@@ -542,17 +641,43 @@ struct SearchView: View {
         manga = Array((x?.0 ?? []).prefix(12)) + Array((y?.0 ?? []).prefix(8))
         mangaBusy = false
     }
-    var header: String { !query.isEmpty ? "Аниме" + (genre.map { " · " + $0.title } ?? "") : genre?.title ?? "Популярное сейчас" }
-    var params: [String: String] { var p: [String: String] = [:]; if !query.isEmpty, Shikimori.link(query) == nil { p["query"] = query }; if let genre, query.isEmpty { p["genres"] = "\(genre.id)" }; if p.isEmpty { p["isAiring"] = "1" }; return p }
+    struct Request: Hashable { let query: String; let filters: SearchFilters }
+    // Кнопка «Фильтры» и выбранное рядом с ней; нажатие на выбранное снимает его.
+    var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button { focused = false; filtersOpen = true } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "slider.horizontal.3"); Text("Фильтры")
+                        if filters.isActive { Text("\(filters.tags.count)").monospacedDigit().foregroundStyle(Night.muted) }
+                    }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text).padding(.horizontal, 14).frame(height: 36).background(Night.raised, in: Capsule()).overlay(Capsule().stroke(Night.stroke))
+                }.buttonStyle(.plain)
+                ForEach(filters.tags) { tag in
+                    Button { tag.remove(&filters) } label: {
+                        HStack(spacing: 6) { Text(tag.title); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.onAccent).padding(.horizontal, 14).frame(height: 36).background(Night.accent, in: Capsule())
+                    }.buttonStyle(.plain).accessibilityLabel("Убрать фильтр «\(tag.title)»")
+                }
+            }.padding(.horizontal, 18).padding(.vertical, 1)
+        }
+    }
+    var header: String { filters.isActive ? filters.title : "Популярное сейчас" }
+    // С текстом ищем по названию и отбираем найденное сами: вместе с chips сервер текст не учитывает.
+    var params: [String: String] {
+        if !query.isEmpty, Shikimori.link(query) == nil { return filters.isActive ? ["query": query, "fields": AnimeStore.cardFields + ",type,isAiring"] : ["query": query] }
+        return filters.isActive ? filters.params : ["isAiring": "1"]
+    }
     func load(reset: Bool) async {
         if busy && !reset { return }
         if !reset && exhausted { return }
-        let p = params; busy = true; message = ""
+        let p = params, f = filters, local = p["query"] != nil && f.isActive
+        busy = true; message = ""
         do {
-            let a = try await store.shelf(p, offset: reset ? 0 : items.count)
-            guard p == params else { return }
+            let found = try await store.shelf(p, offset: reset ? 0 : items.count, limit: local ? 100 : 24)
+            guard p == params, f == filters else { return }
+            let a = local ? found.filter(f.matches) : found
             if reset { items = a } else { let ids = Set(items.map(\.id)); items += a.filter { !ids.contains($0.id) } }
-            exhausted = a.count < 24
+            exhausted = local || a.count < 24
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
         busy = false
     }

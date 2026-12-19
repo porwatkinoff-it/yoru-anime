@@ -36,7 +36,7 @@ export async function api(path, params = {}, auth = false) {
 }
 
 // ---------- Модели ----------
-const cardKeys = ['id', 'titles', 'posterUrl', 'posterUrlSmall', 'typeTitle', 'year', 'myAnimeListScore', 'myAnimeListId', 'season', 'genres', 'numberOfEpisodes', 'isAiring'];
+const cardKeys = ['id', 'titles', 'posterUrl', 'posterUrlSmall', 'type', 'typeTitle', 'year', 'myAnimeListScore', 'myAnimeListId', 'season', 'genres', 'numberOfEpisodes', 'isAiring'];
 export function item(v) {
   const t = v.titles || {};
   const year = +v.year || 0, kind = v.typeTitle || '';
@@ -101,6 +101,8 @@ const visible = a => (a || []).filter(o => !+o.isHentai).map(item);
 export async function shelf(params, offset = 0, limit = 24) {
   const p = { ...params, limit, offset, isActive: 1 };
   if (!p.fields) p.fields = CARD_FIELDS;
+  // Сервер больше не понимает genres= и отдаёт общий список; жанры работают только через chips (все сразу, «и»).
+  if (p.genres) { p.chips = [`genre@=${p.genres}`, p.chips].filter(Boolean).join(';'); delete p.genres; }
   return visible(await api('series', p));
 }
 export async function details(id) {
