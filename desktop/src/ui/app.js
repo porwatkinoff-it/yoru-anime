@@ -19,6 +19,7 @@ const icon = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   left: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   right: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+  ok: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>'
 };
@@ -49,7 +50,7 @@ function card(it, { progress = null, fresh = false } = {}) {
   keep(it);
   const p = progress != null ? `<div class="progress"><i style="width:${Math.round(progress * 100)}%"></i></div>` : '';
   const m = Sh.mark(it);
-  return `<button class="card${markAttrs(m)}" data-open="${it.id}"><div class="poster">${img(it.posterSmall)}${Sh.uhdBadge(it)}${Sh.airedBadge(it)}${fresh ? '<span class="badge-new">НОВАЯ СЕРИЯ</span>' : ''}${p}${markHTML(m)}</div><div class="t">${esc(it.title)}</div>${Sh.capHTML(it)}</button>`;
+  return `<button class="card${markAttrs(m)}" data-open="${it.id}"><div class="poster">${img(it.posterSmall)}${Sh.uhdBadge(it)}${Sh.airedBadge(it)}${fresh ? '<span class="badge-new">Новая серия</span>' : ''}${p}${markHTML(m)}</div><div class="t">${esc(it.title)}</div>${Sh.capHTML(it)}</button>`;
 }
 function wideCard(it, label, progress) {
   keep(it);
@@ -193,7 +194,7 @@ function Home(_r, alive) {
   page.innerHTML = `<div style="height:14px"></div><div id="continue"></div><div id="favs"></div><div id="shelves"></div>`;
   // «Продолжить просмотр»: начатые и недосмотренные.
   const cont = D.history().filter(it => D.lastEpisode(it) && !D.finished(it)).slice(0, 20);
-  if (cont.length) $('#continue', page).innerHTML = `<section class="shelf"><div class="shelf-head"><h2>Продолжить просмотр</h2>${arrows()}</div><div class="row wide-row">${cont.map(it => wideCard(it, D.lastEpisodeTitle(it) || 'Продолжить', D.fraction(D.lastEpisode(it)))).join('')}</div></section>`;
+  if (cont.length) $('#continue', page).innerHTML = `<section class="shelf"><div class="shelf-head"><h2>Продолжить просмотр</h2>${arrows()}</div><div class="row wide-row">${cont.map(it => wideCard(it, D.lastEpisodeTitle(it) || it.subtitle || '', D.fraction(D.lastEpisode(it)))).join('')}</div></section>`;
   const favs = D.favorites().filter(D.hasNew);
   if (favs.length) $('#favs', page).innerHTML = `<section class="shelf"><div class="shelf-head"><h2>Новые серии в избранном</h2>${arrows()}</div><div class="row">${favs.map(it => card(it, { fresh: true })).join('')}</div></section>`;
   const list = $('#shelves', page);
@@ -296,7 +297,7 @@ function Mine(r) {
     const list = r.part === 'favorites' ? D.favorites() : D.history();
     page.innerHTML = tabs + `
       ${list.length ? `<div class="grid">${list.map(it => card(it, { fresh: r.part === 'favorites' && D.hasNew(it), progress: r.part === 'history' && D.lastEpisode(it) ? D.fraction(D.lastEpisode(it)) : null })).join('')}</div>`
-        : `<div class="state"><div><b>${r.part === 'favorites' ? 'Здесь пока пусто' : 'Вы ещё ничего не смотрели'}</b>${r.part === 'favorites' ? 'Нажмите ♡ на странице аниме, чтобы добавить его сюда.' : 'Начатые аниме появятся здесь.'}</div></div>`}`;
+        : `<div class="state"><div><b>${r.part === 'favorites' ? 'Здесь пока пусто' : 'Вы ещё ничего не смотрели'}</b>${r.part === 'favorites' ? 'Нажмите на сердечко на странице аниме, чтобы добавить его сюда.' : 'Начатые аниме появятся здесь.'}</div></div>`}`;
   };
   page.addEventListener('click', e => {
     const b = e.target.closest('[data-part]'); if (b) { r.part = b.dataset.part; draw(); return; }
@@ -313,7 +314,7 @@ function shikiList(r) {
   const count = s => all.filter(x => x.status === s).length;
   const chips = `<div class="chips"><button class="chip ${f === 'all' ? 'on' : ''}" data-sfilter="all">Все · ${all.length}</button>${Sh.STATUSES.filter(([s]) => count(s)).map(([s, t]) => `<button class="chip ${f === s ? 'on' : ''}" data-sfilter="${s}">${t} · ${count(s)}</button>`).join('')}</div>`;
   if (!all.length) return `<div class="state">${Sh.acc.loading || Sh.acc.syncing ? '<div class="spinner"></div>' : `<div><b>Список пуст</b>${esc(Sh.acc.message || 'На Шикимори пока нет отмеченных аниме.')}</div>`}</div>`;
-  return chips + `<div class="shiki-list">${rows.map(x => `<button class="shiki-row" data-smal="${x.malId}"><img src="${esc(x.poster)}" loading="lazy" decoding="async" alt=""><div style="min-width:0"><b>${esc(x.title)}</b><span>${esc(Sh.statusTitle(x.status))}${x.episodes ? ` · ${x.episodes}${x.total ? ' из ' + x.total : ''} сер.` : ''}</span></div><div class="shiki-sc">${x.siteScore ? `<span class="sc">Shiki ${x.siteScore.toFixed(2)}</span>` : ''}${x.score ? `<span class="mine">★ ${x.score}</span>` : ''}</div></button>`).join('')}</div>`;
+  return chips + `<div class="shiki-list">${rows.map(x => `<button class="shiki-row" data-smal="${x.malId}"><img src="${esc(x.poster)}" loading="lazy" decoding="async" alt=""><div style="min-width:0"><b>${esc(x.title)}</b><span>${esc(Sh.statusTitle(x.status))}${x.episodes ? ` · ${x.episodes}${x.total ? ' из ' + x.total : ''} сер.` : ''}</span></div><div class="shiki-sc">${x.siteScore ? `<span class="sc">Shiki ${D.scoreText(x.siteScore)}</span>` : ''}${x.score ? `<span class="mine">★ ${x.score}</span>` : ''}</div></button>`).join('')}</div>`;
 }
 // Открыть аниме из списка Шикимори: ищем его в Anime 365 по id MyAnimeList.
 async function openShikiRate(mal, btn) {
@@ -372,7 +373,7 @@ function Account(route, alive) {
     const version = await window.yoru.version();
     if (!alive()) return;
     page.innerHTML = `<div class="page-head"><h1>Аккаунты</h1></div><div id="yoru-acc"></div>
-      <details id="service-accounts" ${route.servicesOpen ? 'open' : ''}><summary class="panel account-services-toggle">Аккаунты сервисов</summary>` + (signed ? `<div class="panel"><h2>Anime 365</h2>
+      <details id="service-accounts" ${route.servicesOpen ? 'open' : ''}><summary class="panel account-services-toggle">Аккаунты сервисов${icon.right}</summary>` + (signed ? `<div class="panel"><h2>Anime 365</h2>
       <div class="kv"><span>Аккаунт</span><b>${esc(account?.name || 'Вход выполнен')}</b></div>
       <div class="kv"><span>Подписка</span><b>${account?.premium ? 'Активна' + (account.until ? ' до ' + account.until.toLocaleDateString('ru') : '') : account?.premium === false ? 'Нет' : '…'}</b></div>
       <div class="actions" style="margin-top:16px"><button class="btn" id="site">${icon.globe}Anime 365</button><button class="btn" id="logout">Выйти</button></div></div>
@@ -502,7 +503,7 @@ function Detail(r, alive) {
     const epHTML = e => {
       const f = D.fraction(e.id);
       const date = e.uploaded ? e.uploaded.toLocaleDateString('ru', { day: 'numeric', month: 'short', year: e.uploaded.getFullYear() !== year ? 'numeric' : undefined }) : '';
-      return `<button class="ep ${D.isDone(e.id) ? 'done' : ''} ${e.id === current ? 'current' : ''}" data-ep="${e.id}"><span class="n">${D.isDone(e.id) ? '✓' : e.number > 0 && reg.has(e.id) ? e.number : '•'}</span><span style="min-width:0"><div class="et">${esc(e.title)}</div><div class="ed">${reg.has(e.id) ? F.tag(marks, e.number) + F.score(marks, e.number) : ''}${e.id === current && !D.isDone(e.id) ? 'Смотрите сейчас' : esc(date)}</div></span>${O.mark(e.id)}${f > 0 && f < 1 ? `<span class="bar" style="width:${f * 100}%"></span>` : ''}</button>`;
+      return `<button class="ep ${D.isDone(e.id) ? 'done' : ''} ${e.id === current ? 'current' : ''}" data-ep="${e.id}"><span class="n">${D.isDone(e.id) ? icon.ok : e.number > 0 && reg.has(e.id) ? e.number : '•'}</span><span style="min-width:0"><div class="et">${esc(e.title)}</div><div class="ed">${reg.has(e.id) ? F.tag(marks, e.number) + F.score(marks, e.number) : ''}${e.id === current && !D.isDone(e.id) ? 'Смотрите сейчас' : esc(date)}</div></span>${O.mark(e.id)}${f > 0 && f < 1 ? `<span class="bar" style="width:${f * 100}%"></span>` : ''}</button>`;
     };
     const firstExtra = eps.findIndex(e => !reg.has(e.id));
     page.innerHTML = back + `<div class="detail-hero"><div class="shade"></div>

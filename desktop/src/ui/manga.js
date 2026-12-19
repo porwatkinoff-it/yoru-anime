@@ -330,7 +330,7 @@ export function MangaTitle(r, alive, main) {
         : pr ? `<span class="ep-dl run" data-mdl="${esc(chId(c))}" title="Отменить">${pr.total ? `<b>${Math.floor(pr.done / pr.total * 100)}%</b>` : '<b>…</b>'}</span>`
         : `<span class="ep-dl" data-mdl="${esc(chId(c))}" title="Скачать">${ico.dl}</span>`;
       const sub = rs.has(chId(c)) ? 'Прочитано' : cur ? `Читаете · стр. ${pos.page + 1} из ${pos.count}` : p ? `стр. ${p + 1}` : '';
-      return `<button class="ep ${rs.has(chId(c)) ? 'done' : ''} ${cur ? 'current' : ''}" data-ch="${esc(chId(c))}"><span class="n">${rs.has(chId(c)) ? '✓' : esc(c.number || '•')}</span><span style="min-width:0"><div class="et">${esc(chapterTitle(c))}</div><div class="ed">${esc(sub)}</div></span>${mark}</button>`;
+      return `<button class="ep ${rs.has(chId(c)) ? 'done' : ''} ${cur ? 'current' : ''}" data-ch="${esc(chId(c))}"><span class="n">${rs.has(chId(c)) ? ico.ok : esc(c.number || '•')}</span><span style="min-width:0"><div class="et">${esc(chapterTitle(c))}</div><div class="ed">${esc(sub)}</div></span>${mark}</button>`;
     };
     page.innerHTML = `<div class="top-bar"><button class="back" data-back aria-label="Назад">${ico.back}</button></div>
       <div class="detail-hero"><div class="shade"></div><div class="detail-top"><div class="poster">${cover(it.cover)}</div><div style="min-width:0;padding-bottom:6px">

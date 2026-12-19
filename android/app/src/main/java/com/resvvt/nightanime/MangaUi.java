@@ -199,7 +199,7 @@ final class MangaUi {
  View chapterRow(JSONObject d,ArrayList<JSONObject> chs,int i,Set<String> read,JSONObject pos,Map<String,TextView> marks,boolean offline){
   JSONObject m=d.optJSONObject("item"),ch=chs.get(i);String cid=ch.optString("id");boolean here=pos!=null&&cid.equals(pos.optString("chapter")),done=read.contains(cid);
   LinearLayout r=a.row();r.setId(View.generateViewId());r.setPadding(dp(14),dp(10),dp(12),dp(10));r.setFocusable(true);r.setDefaultFocusHighlightEnabled(false);r.setClickable(true);
-  int normal=here?0xcc1d2a40:0x7311151d;r.setBackground(a.bg(normal,14,1,STROKE));
+  int normal=here?0xcc1a202b:0x7311151d;r.setBackground(a.bg(normal,14,1,STROKE));
   LinearLayout col=a.column();
   TextView t=a.bold(Manga.chapterTitle(ch),15,done&&!here?MUTED:TEXT);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);col.addView(t);
   if(here){col.addView(a.text("Вы здесь · стр. "+(pos.optInt("page")+1)+" из "+Math.max(1,pos.optInt("count")),12,PROGRESS));}
@@ -272,7 +272,7 @@ final class MangaUi {
  void accounts(){
   LinearLayout body=a.page();body.addView(a.header("Аккаунты",true));a.gap(body,8);
   Button focus=YoruUi.card(a,body);
-  a.panel(body).addView(a.pill("Аккаунты сервисов ›",false,()->a.push(this::serviceAccounts)));
+  a.linkRow(body,"Аккаунты сервисов",()->a.push(this::serviceAccounts));
   TextView v=a.text("Yoru "+a.version(),12,MUTED);v.setPadding(a.side(),dp(14),a.side(),0);body.addView(v);
   if(a.tv)focus.post(focus::requestFocus);
  }
@@ -451,7 +451,7 @@ final class MangaUi {
    retry=a.pill("Повторить",true,()->{});retry.setVisibility(View.GONE);msg.addView(retry);
    root.addView(msg,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
    top=a.row();top.setBackgroundColor(0xe6040508);top.setPadding(a.side(),dp(10),a.side(),dp(10));
-   if(!a.tv){Button close=a.pill("✕",false,()->close(true));close.setContentDescription("Закрыть");top.addView(close,new LinearLayout.LayoutParams(dp(46),dp(46)));top.addView(new View(a),new LinearLayout.LayoutParams(dp(12),1));}
+   if(!a.tv){Button close=a.iconButton("✕","Закрыть",()->close(true));top.addView(close,new LinearLayout.LayoutParams(dp(46),dp(46)));top.addView(new View(a),new LinearLayout.LayoutParams(dp(12),1));}
    LinearLayout tc=a.column();TextView mt=a.text(Manga.title(m),12,MUTED);mt.setSingleLine(true);mt.setEllipsize(android.text.TextUtils.TruncateAt.END);tc.addView(mt);
    title=a.bold("",16,TEXT);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);tc.addView(title);top.addView(tc,new LinearLayout.LayoutParams(0,-2,1));
    root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));

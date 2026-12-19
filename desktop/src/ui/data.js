@@ -131,6 +131,9 @@ function healMal(id, mal) {
 function rememberEpisodes(id, episodes, reg) {
   const last = [...episodes].reverse().find(e => reg.has(e.id));
   S.set('final-' + id, last ? last.id : 0); S.set('final-ts-' + id, now());
+  // Название начатой серии: последнее включённое аниме помнит lp-episode, остальные — эта запись.
+  const cur = S.get('last-' + id, 0), ep = cur && episodes.find(e => e.id === cur);
+  if (ep) S.set('eptitle-' + id, [ep.id, ep.title]);
 }
 export const finished = it => { const f = S.get('final-' + it.id, 0); return f !== 0 && isDone(f); };
 export async function refreshFinished() {
@@ -247,7 +250,7 @@ export function translationLabel(sig) {
   const group = GROUPS[kind] || (kind.startsWith('sub') ? 'Субтитры' : kind.startsWith('voice') ? 'Озвучка' : 'Оригинал');
   return [group, authors === 'Original' ? '' : authors].filter(Boolean).join(' · ');
 }
-export function lastEpisodeTitle(it) { const o = S.get('lp-episode'); return o && +o.id === lastEpisode(it) ? o.episodeFull : null; }
+export function lastEpisodeTitle(it) { const o = S.get('lp-episode'); if (o && +o.id === lastEpisode(it)) return o.episodeFull; const s = S.get('eptitle-' + it.id); return s && s[0] === lastEpisode(it) ? s[1] : null; }
 // Серия, с которой продолжать: последняя начатая, а если она досмотрена — следующая.
 export function resumeEpisode(it, episodes) {
   const last = lastEpisode(it);
@@ -257,7 +260,7 @@ export function resumeEpisode(it, episodes) {
 }
 export function remember(t, ep, it) {
   watched(it);
-  S.set('last-' + it.id, ep.id); S.set('tr-' + it.id, t.signature); S.set('stamp-' + it.id, now());
+  S.set('last-' + it.id, ep.id); S.set('tr-' + it.id, t.signature); S.set('stamp-' + it.id, now()); S.set('eptitle-' + it.id, [ep.id, ep.title]);
   S.set('lp-item', it.raw); S.set('lp-episode', { id: ep.id, episodeFull: ep.title, episodeInt: ep.number });
   S.set('lp-translation', { id: t.id, type: t.kind, authorsSummary: t.signature.split('|').slice(1).join('|') }); S.set('lp-t', now());
 }
