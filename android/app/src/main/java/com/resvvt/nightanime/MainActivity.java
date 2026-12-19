@@ -264,13 +264,15 @@ public class MainActivity extends Activity {
  boolean openingTab,startPending;View openTab;
  void showTab(int n){tab=n;stack.clear();renderTabs();openingTab=true;
   // Вкладки нарисованы заново: выделение остаётся на открытой, если экран не возьмёт его себе.
-  if(tv&&openTab!=null){View t=openTab;t.post(()->{if(n!=0&&content.findFocus()==null)t.requestFocus();});}
+  if(tv&&openTab!=null){View t=openTab;t.post(()->{if(n!=0&&t.isAttachedToWindow()&&content.findFocus()==null)t.requestFocus();});}
   push(n==0?this::homeScreen:n==1?this::searchScreen:n==2?this::libraryScreen:n==4?manga::home:this::downloadsScreen);openingTab=false;}
  void push(Runnable screen){if(!stack.isEmpty()&&scroll!=null){Entry top=stack.get(stack.size()-1);top.scrollY=scroll.getScrollY();top.focus=focusPath();}stack.add(new Entry(screen));generation++;stopTicker();screen.run();}
  void back(){if(stack.size()<=1){if(tab!=0){showTab(0);return;}finish();return;}stack.remove(stack.size()-1);generation++;stopTicker();Entry e=stack.get(stack.size()-1);e.show.run();restore(e);}
  // Ответ из фоновой задачи может прийти, когда Android уже пересоздал экран: рисовать на закрытом нельзя, io остановлен.
- void refresh(){if(stack.isEmpty()||isDestroyed())return;Entry e=stack.get(stack.size()-1);e.scrollY=scroll==null?0:scroll.getScrollY();e.focus=focusPath();generation++;stopTicker();e.show.run();restore(e);}
- void restore(Entry e){ScrollView s=scroll;if(s!=null)s.post(()->s.scrollTo(0,e.scrollY));View v=focusTarget(e.focus);if(v!=null)v.post(v::requestFocus);}
+ void refresh(){if(stack.isEmpty()||isDestroyed())return;Entry e=stack.get(stack.size()-1);e.scrollY=scroll==null?0:scroll.getScrollY();int[] at=focusPath();if(at!=null||!returning)e.focus=at;generation++;stopTicker();e.show.run();restore(e);}
+ void restore(Entry e){ScrollView s=scroll;if(s!=null)s.post(()->s.scrollTo(0,e.scrollY));View v=focusTarget(e.focus);if(v!=null){returning=true;v.post(()->{if(v.isAttachedToWindow()){returning=false;v.requestFocus();}});}else returning=false;}
+ // Экран может обновиться ещё раз раньше, чем выделение вернётся на место: тогда помним прежнее место, а снятую карточку не трогаем.
+ boolean returning;
  // Экран при возврате рисуется заново, и номера у карточек уже другие. Поэтому запоминаем место элемента: путь от content.
  int[] focusPath(){if(!tv)return null;View v=getCurrentFocus();ArrayList<Integer> path=new ArrayList<>();
   while(v!=null&&v!=content){if(!(v.getParent() instanceof ViewGroup))return null;ViewGroup p=(ViewGroup)v.getParent();path.add(0,p.indexOfChild(v));v=p;}
@@ -382,7 +384,9 @@ public class MainActivity extends Activity {
  }
  // На ТВ полка с фокусом стоит у верхнего края экрана (ниже затемнения) — видно и её, и начало следующей.
  // Длинный блок (список серий) на экран не влезает — тогда держим в верхней трети сам элемент.
- void scrollIntoView(View v){ScrollView s=scroll;if(s==null)return;ViewGroup body=(ViewGroup)s.getChildAt(0);View shelf=v;while(shelf.getParent() instanceof View&&shelf.getParent()!=body)shelf=(View)shelf.getParent();int top=shelf.getTop()-dp(26);
+ void scrollIntoView(View v){ScrollView s=scroll;if(s==null)return;ViewGroup body=(ViewGroup)s.getChildAt(0);View shelf=v;while(shelf.getParent() instanceof View&&shelf.getParent()!=body)shelf=(View)shelf.getParent();
+  if(shelf.getParent()!=body)return; // карточка с экрана, который уже заменили
+  int top=shelf.getTop()-dp(26);
   // Первая полка и так видна целиком — верх экрана остаётся на месте.
   if(shelf.getBottom()<=s.getHeight())top=0;
   else if(shelf.getHeight()>s.getHeight()*0.9f&&shelf!=v){android.graphics.Rect r=new android.graphics.Rect();v.getDrawingRect(r);body.offsetDescendantRectToMyCoords(v,r);top=r.top-s.getHeight()/3;}
@@ -493,7 +497,7 @@ public class MainActivity extends Activity {
   gap(box,8);box.addView(text(offline?Lang.t("Проверьте интернет. Скачанные серии доступны во вкладке «Загрузки»."):"",14,MUTED));gap(box,14);
   LinearLayout r=row();r.setGravity(Gravity.CENTER);Button retry=pill(Lang.t("Повторить"),true,()->{shelves.remove(airing().toString());refresh();});r.addView(retry);
   if(!tv){r.addView(new View(this),new LinearLayout.LayoutParams(dp(10),1));r.addView(pill(Lang.t("Мои загрузки"),false,()->showTab(3)));}
-  box.addView(r);notice.addView(box);if(tv)retry.post(retry::requestFocus);
+  box.addView(r);notice.addView(box);if(tv)retry.post(()->{if(retry.isAttachedToWindow())retry.requestFocus();});
  }
  static String join(String... parts){StringBuilder s=new StringBuilder();for(String p:parts)if(p!=null&&!p.isEmpty()){if(s.length()>0)s.append(" · ");s.append(p);}return s.toString();}
 
@@ -511,7 +515,7 @@ public class MainActivity extends Activity {
   JSONArray cached=shelves.get(params.toString());
   int[] offset={0};boolean[] busy={false},end={false};int gen=generation;
   Runnable more=new Runnable(){public void run(){if(busy[0]||end[0])return;busy[0]=true;int start=offset[0];
-   io.execute(()->{try{JSONArray a=fetch(params,start,24);runOnUiThread(()->{if(gen!=generation)return;for(int i=0;i<a.length();i++)grid.add(a.optJSONObject(i));if(tv&&start==0&&grid.count>0&&content.findFocus()==null){View f=((ViewGroup)grid.box.getChildAt(0)).getChildAt(0);f.post(f::requestFocus);}offset[0]+=24;end[0]=a.length()<24;busy[0]=false;status.setText(grid.count==0?Lang.t("Ничего не нашлось"):end[0]?"":"");});}
+   io.execute(()->{try{JSONArray a=fetch(params,start,24);runOnUiThread(()->{if(gen!=generation)return;for(int i=0;i<a.length();i++)grid.add(a.optJSONObject(i));if(tv&&start==0&&grid.count>0&&content.findFocus()==null){View f=((ViewGroup)grid.box.getChildAt(0)).getChildAt(0);f.post(()->{if(f.isAttachedToWindow())f.requestFocus();});}offset[0]+=24;end[0]=a.length()<24;busy[0]=false;status.setText(grid.count==0?Lang.t("Ничего не нашлось"):end[0]?"":"");});}
     catch(Exception e){runOnUiThread(()->{busy[0]=false;status.setText(e.getMessage());});}});}};
   more.run();
   scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(y+v.getHeight()>body.getHeight()-dp(600))more.run();});
