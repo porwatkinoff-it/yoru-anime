@@ -85,7 +85,7 @@ struct YoruLoginCode {
     func call(_ path: String, _ body: [String: Any] = [:], auth: Bool = true) async throws -> [String: Any] {
         let typed = server.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let main = typed.isEmpty ? Self.defaultServer : (typed.contains("://") ? typed : "https://" + typed)
-        guard !main.isEmpty else { throw APIError(message: "Укажите адрес сервера Yoru") }
+        guard !main.isEmpty else { throw APIError(message: L("Укажите адрес сервера Yoru")) }
         let payload = try JSONSerialization.data(withJSONObject: body)
         // Сначала адрес, который ответил в прошлый раз; при сетевой ошибке — второй (домашняя сеть или интернет).
         var bases = [main]
@@ -123,13 +123,13 @@ struct YoruLoginCode {
                 if let lan = await Self.findLAN(), !bases.contains(lan) { d.set(lan, forKey: "yoru-lan"); bases.append(lan) }
             }
         }
-        guard let (data, response) = result else { throw APIError(message: "Сервер Yoru недоступен. Проверьте интернет.") }
+        guard let (data, response) = result else { throw APIError(message: L("Сервер Yoru недоступен. Проверьте интернет.")) }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        if parsed == nil && code == 200 { throw APIError(message: "Сервер Yoru ответил непонятно. Проверьте интернет.") }
+        if parsed == nil && code == 200 { throw APIError(message: L("Сервер Yoru ответил непонятно. Проверьте интернет.")) }
         let j = parsed ?? [:]
-        if code == 401 && auth { signedOut(); throw APIError(message: j["error"] as? String ?? "Вход в аккаунт Yoru завершён. Войдите снова.") }
-        guard code == 200 else { throw APIError(message: j["error"] as? String ?? "Сервер Yoru ответил ошибкой (\(code))") }
+        if code == 401 && auth { signedOut(); throw APIError(message: j["error"] as? String ?? L("Вход в аккаунт Yoru завершён. Войдите снова.")) }
+        guard code == 200 else { throw APIError(message: j["error"] as? String ?? L("Сервер Yoru ответил ошибкой (\(code))")) }
         return j
     }
     // Домашний yoru-sync объявляет себя в сети как _yoru-sync._tcp (avahi): берём его IPv4 и порт.
@@ -162,7 +162,7 @@ struct YoruLoginCode {
     static var deviceName: String { "\(UIDevice.current.model) · iOS \(UIDevice.current.systemVersion)" }
     private func salt(_ who: String) async throws -> Data {
         let j = try await call("/v1/prelogin", ["login": who], auth: false)
-        guard let s = (j["salt"] as? String).flatMap({ Data(base64Encoded: $0) }) else { throw APIError(message: "Сервер Yoru ответил неожиданно") }
+        guard let s = (j["salt"] as? String).flatMap({ Data(base64Encoded: $0) }) else { throw APIError(message: L("Сервер Yoru ответил неожиданно")) }
         return s
     }
     private func signedIn(_ j: [String: Any], enc key: Data) async {
@@ -197,15 +197,15 @@ struct YoruLoginCode {
         await signedIn(j, enc: k.enc)
     }
     func inspectLoginCode(_ code: YoruLoginCode) async throws -> String {
-        guard logged, enc?.count == 32 else { throw APIError(message: "Войдите в аккаунт Yoru заново.") }
+        guard logged, enc?.count == 32 else { throw APIError(message: L("Войдите в аккаунт Yoru заново.")) }
         let j = try await call("/v1/qr/status", ["id": code.id])
-        guard let device = j["device"] as? String, !device.isEmpty else { throw APIError(message: "Сервер не вернул имя устройства.") }
+        guard let device = j["device"] as? String, !device.isEmpty else { throw APIError(message: L("Сервер не вернул имя устройства.")) }
         return device
     }
     func approveLoginCode(_ code: YoruLoginCode) async throws {
         // В QR находится одноразовый ключ передачи. Сервер получает только зашифрованный ключ хранилища.
         guard logged, let enc, enc.count == 32, let sealed = YoruCrypto.seal(enc, code.key) else {
-            throw APIError(message: "Войдите в аккаунт Yoru заново.")
+            throw APIError(message: L("Войдите в аккаунт Yoru заново."))
         }
         _ = try await call("/v1/qr/approve", ["id": code.id, "sealedKey": sealed])
     }
@@ -218,7 +218,7 @@ struct YoruLoginCode {
 
     func forgot(_ who: String) async throws -> String {
         let j = try await call("/v1/forgot", ["login": who], auth: false)
-        return j["note"] as? String ?? "Если у аккаунта подтверждена почта, на неё отправлен код."
+        return j["note"] as? String ?? L("Если у аккаунта подтверждена почта, на неё отправлен код.")
     }
     // Новый пароль по коду из письма. Входы в сервисы были зашифрованы старым паролем — их придётся повторить.
     func reset(login who: String, code: String, password: String) async throws {
@@ -233,7 +233,7 @@ struct YoruLoginCode {
         if let l = j["login"] as? String, !l.isEmpty, l != login { login = l; d.set(l, forKey: "yoru-login") }
         email = j["email"] as? String ?? ""; emailVerified = (j["emailVerified"] as? Bool) ?? true; mailEnabled = (j["mail"] as? Bool) ?? false
         devices = (j["devices"] as? [[String: Any]] ?? []).map { o in
-            YoruDevice(id: o["id"] as? String ?? "", name: o["name"] as? String ?? "Устройство", last: Date(timeIntervalSince1970: Double(HistoryState.number(o["last"]))), current: (o["current"] as? Bool) ?? false)
+            YoruDevice(id: o["id"] as? String ?? "", name: o["name"] as? String ?? L("Устройство"), last: Date(timeIntervalSince1970: Double(HistoryState.number(o["last"]))), current: (o["current"] as? Bool) ?? false)
         }
     }
     func verifyEmail(_ code: String) async throws { _ = try await call("/v1/verify-email", ["code": code]); await refreshMe() }
@@ -430,11 +430,11 @@ struct YoruAccountCard: View {
             HStack(spacing: 14) {
                 Image(systemName: account.logged ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.plus").font(.system(size: 24)).foregroundStyle(account.logged ? Night.scoreHigh : Night.text).frame(width: 34)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Аккаунт Yoru").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.text)
+                    Text(L("Аккаунт Yoru")).font(.system(size: 17, weight: .bold)).foregroundStyle(Night.text)
                     Text(status).font(.system(size: 13)).foregroundStyle(Night.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Text(account.logged ? "Открыть" : "Войти").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                Text(account.logged ? L("Открыть") : L("Войти")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
             }
             .padding(14).background(Night.panel, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Night.stroke))
         }
@@ -442,9 +442,9 @@ struct YoruAccountCard: View {
         .sheet(isPresented: $open) { YoruAccountView() }
     }
     var status: String {
-        guard account.logged else { return "История, загрузки и входы в сервисы сохранятся в аккаунте — и после переустановки, и на других устройствах" }
+        guard account.logged else { return L("История, загрузки и входы в сервисы сохранятся в аккаунте — и после переустановки, и на других устройствах") }
         if let e = account.syncError { return account.login + " · " + e }
-        return account.login + (account.lastSync.map { " · синхронизировано " + $0.formatted(date: .omitted, time: .shortened) } ?? "")
+        return account.login + (account.lastSync.map { L(" · синхронизировано ") + $0.formatted(date: .omitted, time: .shortened) } ?? "")
     }
 }
 
@@ -462,27 +462,27 @@ private struct YoruQRApprovalView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Вход по QR-коду").font(.title2.bold())
+                Text(L("Вход по QR-коду")).font(.title2.bold())
                 Spacer()
-                Button("Закрыть") { dismiss() }.buttonStyle(PillStyle())
+                Button(L("Закрыть")) { dismiss() }.buttonStyle(PillStyle())
             }
             if approved {
-                Label("Вход подтверждён", systemImage: "checkmark.circle").foregroundStyle(Night.scoreHigh)
+                Label(L("Вход подтверждён"), systemImage: "checkmark.circle").foregroundStyle(Night.scoreHigh)
             } else if let code, let device {
-                Text("Устройство «\(device)» хочет войти в аккаунт «\(account.login)».")
-                Text("Сверьте код на экране устройства: \(code.shortCode).").foregroundStyle(Night.meta)
-                Button("Подтвердить вход") { approve(code) }
+                Text(L("Устройство «\(device)» хочет войти в аккаунт «\(account.login)»."))
+                Text(L("Сверьте код на экране устройства: \(code.shortCode).")).foregroundStyle(Night.meta)
+                Button(L("Подтвердить вход")) { approve(code) }
                     .buttonStyle(PillStyle(primary: true, busy: working)).disabled(working)
             } else if reading {
-                Text("Наведите камеру на QR-код входа из Yoru на компьютере или ТВ.").foregroundStyle(Night.meta)
+                Text(L("Наведите камеру на QR-код входа из Yoru на компьютере или ТВ.")).foregroundStyle(Night.meta)
                 YoruQRScanner(scan: received, fail: { message in reading = false; error = message })
                     .clipShape(RoundedRectangle(cornerRadius: 14))
             } else if error == nil {
-                ProgressView(working ? "Проверяем QR-код…" : "Открываем камеру…")
+                ProgressView(working ? L("Проверяем QR-код…") : L("Открываем камеру…"))
             }
             if let error {
                 Text(error).font(.callout).foregroundStyle(.red)
-                Button("Сканировать заново") {
+                Button(L("Сканировать заново")) {
                     code = nil; device = nil; self.error = nil; attempt += 1
                 }.buttonStyle(PillStyle()).disabled(working)
             }
@@ -495,15 +495,15 @@ private struct YoruQRApprovalView: View {
 
     private func startCamera() async {
         guard DataScannerViewController.isSupported else {
-            error = "Сканирование QR-кодов недоступно на этом устройстве."
+            error = L("Сканирование QR-кодов недоступно на этом устройстве.")
             return
         }
         guard await AVCaptureDevice.requestAccess(for: .video) else {
-            error = "Разрешите Yoru доступ к камере в настройках iPhone."
+            error = L("Разрешите Yoru доступ к камере в настройках iPhone.")
             return
         }
         guard DataScannerViewController.isAvailable else {
-            error = "Камера сейчас недоступна."
+            error = L("Камера сейчас недоступна.")
             return
         }
         reading = true
@@ -512,7 +512,7 @@ private struct YoruQRApprovalView: View {
     private func received(_ value: String) {
         guard reading else { return }
         reading = false
-        guard let scanned = YoruLoginCode(value) else { error = "Это не QR-код входа Yoru."; return }
+        guard let scanned = YoruLoginCode(value) else { error = L("Это не QR-код входа Yoru."); return }
         code = scanned; working = true
         Task {
             defer { working = false }
@@ -542,7 +542,7 @@ private struct YoruQRScanner: UIViewControllerRepresentable {
         DispatchQueue.main.async {
             if scanner.delegate != nil {
                 do { try scanner.startScanning() }
-                catch { context.coordinator.fail("Не удалось открыть сканер QR-кодов.") }
+                catch { context.coordinator.fail(L("Не удалось открыть сканер QR-кодов.")) }
             }
         }
         return scanner
@@ -570,7 +570,7 @@ private struct YoruQRScanner: UIViewControllerRepresentable {
             }
         }
         func dataScanner(_ scanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
-            fail("Камера перестала быть доступна. Откройте сканер заново.")
+            fail(L("Камера перестала быть доступна. Откройте сканер заново."))
         }
     }
 }
@@ -601,7 +601,7 @@ struct YoruAccountView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack { Text("Аккаунт Yoru").font(.system(size: 22, weight: .bold)).foregroundStyle(.white); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
+                HStack { Text(L("Аккаунт Yoru")).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button(L("Закрыть")) { dismiss() }.buttonStyle(NightButtonStyle()) }
                 if account.logged { panel } else { form }
                 if let error { Text(error).font(.system(size: 14)).foregroundStyle(Color(red: 1, green: 0.45, blue: 0.45)) }
                 if let note { Text(note).font(.system(size: 14)).foregroundStyle(Night.scoreHigh) }
@@ -615,49 +615,49 @@ struct YoruAccountView: View {
 
     // MARK: без входа
     @ViewBuilder var form: some View {
-        Text(mode == .register ? "Новый аккаунт: история, загрузки и входы в Anime 365, MangaLib и Com-X будут общими на всех ваших устройствах. Для регистрации нужен код приглашения."
-             : mode == .forgot || mode == .reset ? "Код для нового пароля придёт на почту, подтверждённую в аккаунте. Входы в сервисы после смены пароля по почте нужно будет повторить."
-             : "Войдите, чтобы история и загрузки не пропадали при переустановке и были общими на iPhone, Android, ТВ и Mac.")
+        Text(mode == .register ? L("Новый аккаунт: история, загрузки и входы в Anime 365, MangaLib и Com-X будут общими на всех ваших устройствах. Для регистрации нужен код приглашения.")
+             : mode == .forgot || mode == .reset ? L("Код для нового пароля придёт на почту, подтверждённую в аккаунте. Входы в сервисы после смены пароля по почте нужно будет повторить.")
+             : L("Войдите, чтобы история и загрузки не пропадали при переустановке и были общими на iPhone, Android, ТВ и Mac."))
             .font(.system(size: 13)).foregroundStyle(Night.meta)
-        Picker("", selection: $mode) { Text("Вход").tag(Mode.login); Text("Регистрация").tag(Mode.register) }.pickerStyle(.segmented)
+        Picker("", selection: $mode) { Text(L("Вход")).tag(Mode.login); Text(L("Регистрация")).tag(Mode.register) }.pickerStyle(.segmented)
             .opacity(mode == .forgot || mode == .reset ? 0.5 : 1)
-        field(mode == .login || mode == .forgot ? "Логин или почта" : "Логин", text: $who, content: .username)
+        field(mode == .login || mode == .forgot ? L("Логин или почта") : L("Логин"), text: $who, content: .username)
         if mode == .register {
-            field("Почта для восстановления пароля", text: $email, content: .emailAddress, keyboard: .emailAddress)
-            field("Код приглашения", text: $invite, content: .oneTimeCode)
+            field(L("Почта для восстановления пароля"), text: $email, content: .emailAddress, keyboard: .emailAddress)
+            field(L("Код приглашения"), text: $invite, content: .oneTimeCode)
             if let bot = inviteBot, let url = URL(string: "https://t.me/" + bot) {
-                Button("Получить код в Telegram") { openURL(url) }.buttonStyle(PillStyle())
+                Button(L("Получить код в Telegram")) { openURL(url) }.buttonStyle(PillStyle())
             }
         }
-        if mode == .reset { field("Код из письма", text: $code, content: .oneTimeCode, keyboard: .numberPad) }
+        if mode == .reset { field(L("Код из письма"), text: $code, content: .oneTimeCode, keyboard: .numberPad) }
         if mode != .forgot {
-            secure(mode == .reset ? "Новый пароль" : "Пароль", text: $password, content: mode == .login ? .password : .newPassword)
-            if mode != .login { secure("Повторите пароль", text: $password2, content: .newPassword) }
+            secure(mode == .reset ? L("Новый пароль") : L("Пароль"), text: $password, content: mode == .login ? .password : .newPassword)
+            if mode != .login { secure(L("Повторите пароль"), text: $password2, content: .newPassword) }
         }
         Button(action: submit) {
-            HStack { if busy { ProgressView().tint(.white) }; Text(mode == .login ? "Войти" : mode == .register ? "Создать аккаунт" : mode == .forgot ? "Прислать код" : "Сменить пароль и войти") }.frame(maxWidth: .infinity)
+            HStack { if busy { ProgressView().tint(Night.onAccent) }; Text(mode == .login ? L("Войти") : mode == .register ? L("Создать аккаунт") : mode == .forgot ? L("Прислать код") : L("Сменить пароль и войти")) }.frame(maxWidth: .infinity)
         }.buttonStyle(PillStyle(primary: true)).disabled(busy)
         HStack {
-            if mode == .login { Button("Забыли пароль?") { mode = .forgot; error = nil; note = nil }.buttonStyle(PillStyle()) }
-            if mode == .forgot || mode == .reset { Button("Назад ко входу") { mode = .login; error = nil; note = nil }.buttonStyle(PillStyle()) }
-            if mode == .forgot { Button("У меня уже есть код") { mode = .reset; error = nil }.buttonStyle(PillStyle()) }
+            if mode == .login { Button(L("Забыли пароль?")) { mode = .forgot; error = nil; note = nil }.buttonStyle(PillStyle()) }
+            if mode == .forgot || mode == .reset { Button(L("Назад ко входу")) { mode = .login; error = nil; note = nil }.buttonStyle(PillStyle()) }
+            if mode == .forgot { Button(L("У меня уже есть код")) { mode = .reset; error = nil }.buttonStyle(PillStyle()) }
         }
         // Свой адрес сервера синхронизации — только для проверки; обычный пользователь его не видит.
         #if DEBUG
-        DisclosureGroup("Сервер") {
-            field("Адрес сервера", text: $account.server, content: .URL, keyboard: .URL).padding(.top, 6)
+        DisclosureGroup(L("Сервер")) {
+            field(L("Адрес сервера"), text: $account.server, content: .URL, keyboard: .URL).padding(.top, 6)
         }.font(.system(size: 14)).foregroundStyle(Night.muted).tint(Night.muted)
         #endif
     }
     func submit() {
         error = nil; note = nil
         let w = who.trimmingCharacters(in: .whitespaces)
-        if w.isEmpty { error = "Введите логин"; return }
+        if w.isEmpty { error = L("Введите логин"); return }
         if mode == .register || mode == .reset {
-            if password.count < 8 { error = "Пароль — не короче 8 символов"; return }
-            if password != password2 { error = "Пароли не совпадают"; return }
+            if password.count < 8 { error = L("Пароль — не короче 8 символов"); return }
+            if password != password2 { error = L("Пароли не совпадают"); return }
         }
-        if mode == .login && password.isEmpty { error = "Введите пароль"; return }
+        if mode == .login && password.isEmpty { error = L("Введите пароль"); return }
         busy = true
         Task {
             defer { busy = false }
@@ -666,7 +666,7 @@ struct YoruAccountView: View {
                 case .login: try await account.signIn(login: w, password: password)
                 case .register: try await account.register(login: w, email: email.trimmingCharacters(in: .whitespaces), invite: invite, password: password)
                 case .forgot: note = try await account.forgot(w); mode = .reset
-                case .reset: try await account.reset(login: w, code: code.trimmingCharacters(in: .whitespaces), password: password); note = "Пароль изменён. Войдите в сервисы заново — их входы были зашифрованы старым паролем."
+                case .reset: try await account.reset(login: w, code: code.trimmingCharacters(in: .whitespaces), password: password); note = L("Пароль изменён. Войдите в сервисы заново — их входы были зашифрованы старым паролем.")
                 }
                 password = ""; password2 = ""; code = ""
                 if account.logged { await store.sync() }
@@ -678,63 +678,63 @@ struct YoruAccountView: View {
     @ViewBuilder var panel: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(account.login).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
-            Text(account.email.isEmpty ? "" : account.email + (account.emailVerified ? " · подтверждена" : " · не подтверждена")).font(.system(size: 13)).foregroundStyle(Night.muted)
+            Text(account.email.isEmpty ? "" : account.email + (account.emailVerified ? L(" · подтверждена") : L(" · не подтверждена"))).font(.system(size: 13)).foregroundStyle(Night.muted)
             HStack {
-                Button { Task { await account.sync() } } label: { HStack { if account.syncing { ProgressView().tint(.white) }; Text("Синхронизировать") } }.buttonStyle(PillStyle(primary: true)).disabled(account.syncing)
+                Button { Task { await account.sync() } } label: { HStack { if account.syncing { ProgressView().tint(Night.onAccent) }; Text(L("Синхронизировать")) } }.buttonStyle(PillStyle(primary: true)).disabled(account.syncing)
                 if let t = account.lastSync { Text(t.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 12)).foregroundStyle(Night.muted) }
             }
             if let e = account.syncError { Text(e).font(.system(size: 13)).foregroundStyle(Color(red: 1, green: 0.45, blue: 0.45)) }
         }.card()
         if !account.emailVerified {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Подтвердите почту").font(.system(size: 16, weight: .bold)).foregroundStyle(Night.text)
-                Text(account.mailEnabled ? "Мы отправили код на \(account.email). Без подтверждённой почты пароль не восстановить." : "Отправка писем на сервере пока не настроена.").font(.system(size: 13)).foregroundStyle(Night.meta)
+                Text(L("Подтвердите почту")).font(.system(size: 16, weight: .bold)).foregroundStyle(Night.text)
+                Text(account.mailEnabled ? L("Мы отправили код на \(account.email). Без подтверждённой почты пароль не восстановить.") : L("Отправка писем на сервере пока не настроена.")).font(.system(size: 13)).foregroundStyle(Night.meta)
                 if account.mailEnabled {
-                    field("Код из письма", text: $code, content: .oneTimeCode, keyboard: .numberPad)
+                    field(L("Код из письма"), text: $code, content: .oneTimeCode, keyboard: .numberPad)
                     HStack {
-                        Button("Подтвердить") { run("verify") { try await account.verifyEmail(code.trimmingCharacters(in: .whitespaces)); code = ""; note = "Почта подтверждена" } }.buttonStyle(PillStyle(primary: true, busy: working == "verify"))
-                        Button("Прислать ещё раз") { run("resend") { try await account.resend(); note = "Код отправлен" } }.buttonStyle(PillStyle(busy: working == "resend"))
+                        Button(L("Подтвердить")) { run("verify") { try await account.verifyEmail(code.trimmingCharacters(in: .whitespaces)); code = ""; note = L("Почта подтверждена") } }.buttonStyle(PillStyle(primary: true, busy: working == "verify"))
+                        Button(L("Прислать ещё раз")) { run("resend") { try await account.resend(); note = L("Код отправлен") } }.buttonStyle(PillStyle(busy: working == "resend"))
                     }
                 }
             }.card()
         }
         VStack(alignment: .leading, spacing: 10) {
-            Text("Устройства").font(.system(size: 16, weight: .bold)).foregroundStyle(Night.text)
+            Text(L("Устройства")).font(.system(size: 16, weight: .bold)).foregroundStyle(Night.text)
             Button { scanLogin = true } label: {
-                Label("Сканировать QR-код входа", systemImage: "qrcode.viewfinder")
+                Label(L("Сканировать QR-код входа"), systemImage: "qrcode.viewfinder")
             }.buttonStyle(PillStyle())
             ForEach(account.devices) { dev in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(dev.name + (dev.current ? " · это устройство" : "")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
-                        Text("Был в сети " + dev.last.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 12)).foregroundStyle(Night.muted)
+                        Text(dev.name + (dev.current ? L(" · это устройство") : "")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(L("Был в сети ") + dev.last.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 12)).foregroundStyle(Night.muted)
                     }
                     Spacer()
-                    if !dev.current { Button("Отключить") { run("dev-\(dev.id)") { try await account.removeDevice(dev.id) } }.buttonStyle(PillStyle(busy: working == "dev-\(dev.id)")) }
+                    if !dev.current { Button(L("Отключить")) { run("dev-\(dev.id)") { try await account.removeDevice(dev.id) } }.buttonStyle(PillStyle(busy: working == "dev-\(dev.id)")) }
                 }
             }
         }.card()
         VStack(alignment: .leading, spacing: 10) {
-            Button(changing ? "Отмена" : "Сменить пароль") { changing.toggle(); error = nil }.buttonStyle(PillStyle())
+            Button(changing ? L("Отмена") : L("Сменить пароль")) { changing.toggle(); error = nil }.buttonStyle(PillStyle())
             if changing {
-                secure("Текущий пароль", text: $oldPassword, content: .password)
-                secure("Новый пароль", text: $password, content: .newPassword)
-                secure("Повторите новый пароль", text: $password2, content: .newPassword)
-                Button("Сохранить пароль") {
-                    if password.count < 8 { error = "Пароль — не короче 8 символов"; return }
-                    if password != password2 { error = "Пароли не совпадают"; return }
-                    run("password") { try await account.changePassword(old: oldPassword, new: password); oldPassword = ""; password = ""; password2 = ""; changing = false; note = "Пароль изменён. На других устройствах войдите в аккаунт заново." }
+                secure(L("Текущий пароль"), text: $oldPassword, content: .password)
+                secure(L("Новый пароль"), text: $password, content: .newPassword)
+                secure(L("Повторите новый пароль"), text: $password2, content: .newPassword)
+                Button(L("Сохранить пароль")) {
+                    if password.count < 8 { error = L("Пароль — не короче 8 символов"); return }
+                    if password != password2 { error = L("Пароли не совпадают"); return }
+                    run("password") { try await account.changePassword(old: oldPassword, new: password); oldPassword = ""; password = ""; password2 = ""; changing = false; note = L("Пароль изменён. На других устройствах войдите в аккаунт заново.") }
                 }.buttonStyle(PillStyle(primary: true, busy: working == "password"))
             }
         }.card()
         HStack {
-            Button("Выйти") { run("out") { await account.signOut() } }.buttonStyle(PillStyle(busy: working == "out"))
-            Button("Выйти на всех устройствах") { confirmAll = true }.buttonStyle(PillStyle(busy: working == "out-all"))
+            Button(L("Выйти")) { run("out") { await account.signOut() } }.buttonStyle(PillStyle(busy: working == "out"))
+            Button(L("Выйти на всех устройствах")) { confirmAll = true }.buttonStyle(PillStyle(busy: working == "out-all"))
         }
-        .confirmationDialog("Выйти из аккаунта Yoru на всех устройствах?", isPresented: $confirmAll, titleVisibility: .visible) {
-            Button("Выйти везде", role: .destructive) { run("out-all") { await account.signOut(all: true) } }
-        } message: { Text("Входы в сервисы на устройствах останутся, а синхронизация остановится до нового входа.") }
-        Text("Выход из аккаунта Yoru не выходит из Anime 365, MangaLib и Com-X на этом устройстве.").font(.system(size: 12)).foregroundStyle(Night.muted)
+        .confirmationDialog(L("Выйти из аккаунта Yoru на всех устройствах?"), isPresented: $confirmAll, titleVisibility: .visible) {
+            Button(L("Выйти везде"), role: .destructive) { run("out-all") { await account.signOut(all: true) } }
+        } message: { Text(L("Входы в сервисы на устройствах останутся, а синхронизация остановится до нового входа.")) }
+        Text(L("Выход из аккаунта Yoru не выходит из Anime 365, MangaLib и Com-X на этом устройстве.")).font(.system(size: 12)).foregroundStyle(Night.muted)
     }
     func run(_ key: String = "", _ f: @escaping () async throws -> Void) {
         error = nil; note = nil; busy = true; working = key

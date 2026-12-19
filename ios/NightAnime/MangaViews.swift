@@ -32,7 +32,7 @@ struct SplitSection<A: View, M: View>: View {
         Group { if mangaSide { manga } else { anime } }
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Picker(title, selection: $mangaSide) { Text("Аниме").tag(false); Text("Манга").tag(true) }.pickerStyle(.segmented).frame(width: 220)
+                    Picker(title, selection: $mangaSide) { Text(L("Аниме")).tag(false); Text(L("Манга")).tag(true) }.pickerStyle(.segmented).frame(width: 220)
                 }
             }
     }
@@ -43,16 +43,16 @@ struct MangaLibraryView: View {
     var body: some View {
         ScrollView {
             if manga.recent.isEmpty {
-                EmptyState(icon: "book", title: "Вы ещё ничего не читали", text: "Открытая манга появится здесь и на полке «Продолжить чтение»").padding(.top, 40)
+                EmptyState(icon: "book", title: L("Вы ещё ничего не читали"), text: L("Открытая манга появится здесь и на полке «Продолжить чтение»")).padding(.top, 40)
             } else {
                 CardGrid { cardWidth in
                     ForEach(manga.recent) { item in
-                        NavigationLink(value: item) { MangaCard(item: item, caption: manga.positions[item.id].map { "\($0.title) · стр. \($0.page + 1)" }, badge: item.source.title, width: cardWidth) }.buttonStyle(.plain)
+                        NavigationLink(value: item) { MangaCard(item: item, caption: manga.positions[item.id].map { L("\(Lang.server($0.title)) · стр. \($0.page + 1)") }, badge: item.source.title, width: cardWidth) }.buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 18).padding(.vertical, 12)
             }
         }
-        .navigationTitle("Моё").toolbarTitleDisplayMode(.inline)
+        .navigationTitle(L("Моё")).toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -63,8 +63,8 @@ struct MangaDownloadsView: View {
         List {
             if downloads.titles.isEmpty {
                 VStack(spacing: 14) {
-                    EmptyState(icon: "arrow.down.circle", title: "Скачанной манги нет", text: "Нажмите ↓ рядом с главой, чтобы читать её без интернета")
-                    Button("Найти мангу") { store.tab = 4 }.buttonStyle(PillStyle(primary: true))
+                    EmptyState(icon: "arrow.down.circle", title: L("Скачанной манги нет"), text: L("Нажмите ↓ рядом с главой, чтобы читать её без интернета"))
+                    Button(L("Найти мангу")) { store.tab = 4 }.buttonStyle(PillStyle(primary: true))
                 }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
             ForEach(downloads.titles, id: \.item.id) { d in
@@ -72,18 +72,18 @@ struct MangaDownloadsView: View {
                     HStack(spacing: 12) {
                         CachedPoster(url: d.item.cover, fill: true).frame(width: 40, height: 60).background(Night.raised).clipShape(RoundedRectangle(cornerRadius: 6))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(d.item.title).font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text).lineLimit(2)
-                            Text("\(d.item.source.title) · \(downloads.count(d.item)) гл. · \(DownloadCenter.size(downloads.size(d.item)))").font(.system(size: 12)).foregroundStyle(Night.muted)
+                            Text(d.item.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text).lineLimit(2)
+                            Text(L("\(d.item.source.title) · \(downloads.count(d.item)) гл. · \(DownloadCenter.size(downloads.size(d.item)))")).font(.system(size: 12)).foregroundStyle(Night.muted)
                         }
                     }
                 }
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(role: .destructive) { downloads.deleteTitle(d.item) } label: { Label("Удалить", systemImage: "trash") }.tint(.red) }
-                .contextMenu { Button("Удалить все главы", systemImage: "trash", role: .destructive) { downloads.deleteTitle(d.item) } }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(role: .destructive) { downloads.deleteTitle(d.item) } label: { Label(L("Удалить"), systemImage: "trash") }.tint(.red) }
+                .contextMenu { Button(L("Удалить все главы"), systemImage: "trash", role: .destructive) { downloads.deleteTitle(d.item) } }
                 .listRowBackground(Night.surface.opacity(0.6))
             }
         }
         .scrollContentBackground(.hidden)
-        .navigationTitle("Загрузки").toolbarTitleDisplayMode(.inline)
+        .navigationTitle(L("Загрузки")).toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -107,10 +107,10 @@ struct MangaCard: View {
             .overlay(alignment: .bottomTrailing) { if let mark { StatusCorner(mark: mark) } }
             .overlay(alignment: .topTrailing) { if let badge { Text(badge).font(.system(size: 10, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.accent, in: Capsule()).padding(6) } }
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Night.stroke))
-            Text(item.title).font(.system(size: 13, weight: .bold)).foregroundStyle(Night.text).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+            Text(item.name).font(.system(size: 13, weight: .bold)).foregroundStyle(Night.text).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
             HStack(spacing: 6) {
                 if caption == nil, let sc = Shikimori.shared.mangaScore(item), sc.score > 0 { ScoreChip.score(sc.score, "Shiki") }
-                Text(caption ?? item.meta).foregroundStyle(Night.muted)
+                Text(caption ?? item.note).foregroundStyle(Night.muted)
             }.font(.system(size: 12)).lineLimit(1)
         }
         .frame(width: width).statusTile(mark).contentShape(Rectangle()).accessibilityElement(children: .combine)
@@ -133,25 +133,25 @@ struct MangaHomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
-                Picker("Источник", selection: $manga.source) { ForEach(MangaSource.allCases) { Text($0.title).tag($0) } }
+                Picker(L("Источник"), selection: $manga.source) { ForEach(MangaSource.allCases) { Text($0.title).tag($0) } }
                     .pickerStyle(.segmented).padding(.horizontal, 18)
                 if query.isEmpty {
                     if !manga.recent.isEmpty {
-                        ShelfRow(title: "Продолжить чтение") {
+                        ShelfRow(title: L("Продолжить чтение")) {
                             ForEach(manga.recent) { item in
-                                NavigationLink(value: item) { MangaCard(item: item, caption: manga.positions[item.id].map { "\($0.title) · стр. \($0.page + 1)" }) }.buttonStyle(.plain)
+                                NavigationLink(value: item) { MangaCard(item: item, caption: manga.positions[item.id].map { L("\(Lang.server($0.title)) · стр. \($0.page + 1)") }) }.buttonStyle(.plain)
                             }
                         }
                     }
                     if !downloads.titles.isEmpty {
-                        ShelfRow(title: "Скачанная манга") {
+                        ShelfRow(title: L("Скачанная манга")) {
                             ForEach(downloads.titles, id: \.item.id) { d in
-                                NavigationLink(value: d.item) { MangaCard(item: d.item, caption: "Скачано: \(downloads.count(d.item)) гл.", badge: d.item.source.title) }.buttonStyle(.plain)
+                                NavigationLink(value: d.item) { MangaCard(item: d.item, caption: L("Скачано: \(downloads.count(d.item)) гл."), badge: d.item.source.title) }.buttonStyle(.plain)
                             }
                         }
                     }
                 }
-                Text(query.isEmpty ? (manga.source == .mangalib ? "Популярное на MangaLib" : "Манга на Com-X") : "Найдено на \(manga.source.title)")
+                Text(query.isEmpty ? (manga.source == .mangalib ? L("Популярное на MangaLib") : L("Манга на Com-X")) : L("Найдено на \(manga.source.title)"))
                     .font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text).padding(.horizontal, 18)
                 CardGrid { cardWidth in
                     ForEach(items) { item in
@@ -162,23 +162,23 @@ struct MangaHomeView: View {
                 if loading { ProgressView().tint(Night.text).frame(maxWidth: .infinity).padding(.vertical, 20) }
                 if !error.isEmpty {
                     VStack(spacing: 12) {
-                        EmptyState(icon: "wifi.slash", title: "\(manga.source.title) не ответил", text: error)
-                        Button("Повторить") { Task { await load(reset: true) } }.buttonStyle(PillStyle(primary: true))
+                        EmptyState(icon: "wifi.slash", title: L("\(manga.source.title) не ответил"), text: error)
+                        Button(L("Повторить")) { Task { await load(reset: true) } }.buttonStyle(PillStyle(primary: true))
                     }.frame(maxWidth: .infinity)
                 } else if !loading && items.isEmpty && !query.isEmpty {
-                    EmptyState(icon: "magnifyingglass", title: "Ничего не нашлось", text: "Попробуйте другое название или другой источник.")
+                    EmptyState(icon: "magnifyingglass", title: L("Ничего не нашлось"), text: L("Попробуйте другое название или другой источник."))
                 }
             }.padding(.vertical, 12)
         }
-        .navigationTitle("Манга")
+        .navigationTitle(L("Манга"))
         .toolbar {
             // Поиск манги — общий, во вкладке «Поиск».
             ToolbarItem(placement: .topBarTrailing) {
-                Button { store.tab = 5 } label: { Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold)) }.accessibilityLabel("Поиск")
+                Button { store.tab = 5 } label: { Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold)) }.accessibilityLabel(L("Поиск"))
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showAccounts = true } label: { Image(systemName: accounts.libLogged || accounts.comxLogged ? "person.crop.circle.fill" : "person.crop.circle.badge.plus").font(.system(size: 20)) }
-                    .accessibilityLabel("Аккаунты")
+                    .accessibilityLabel(L("Аккаунты"))
             }
         }
         .sheet(isPresented: $showAccounts) { MangaAccountsView() }
@@ -237,31 +237,32 @@ struct MangaTitleView: View {
                 if let details { info(details); chapters(details) }
                 else if !error.isEmpty {
                     VStack(spacing: 12) {
-                        EmptyState(icon: "exclamationmark.triangle", title: "Не удалось открыть", text: error)
-                        Button("Повторить") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                        EmptyState(icon: "exclamationmark.triangle", title: L("Не удалось открыть"), text: error)
+                        Button(L("Повторить")) { Task { await load() } }.buttonStyle(PillStyle(primary: true))
                     }.frame(maxWidth: .infinity)
                 } else { ProgressView().tint(Night.text).frame(maxWidth: .infinity).padding(.top, 30) }
             }.padding(.vertical, 12)
         }
         .background(NightBackground())
-        .navigationTitle(current.title).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(current.name).navigationBarTitleDisplayMode(.inline)
         .task { if details == nil { await load() } }
         .task(id: current.title + "|" + current.subtitle) { await shiki.loadManga(current) }
-        .fullScreenCover(item: $reading) { MangaReaderView(start: $0) }
+        .fullScreenCover(item: $reading) { MangaReaderView(start: $0).environment(\.colorScheme, .dark) }
     }
     var header: some View {
         HStack(alignment: .top, spacing: 16) {
             ZStack { Night.surface; CachedPoster(url: current.cover, fill: true) }
                 .frame(width: Metrics.regular(sizeClass) ? 170 : 124, height: Metrics.regular(sizeClass) ? 255 : 186).clipShape(RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke))
             VStack(alignment: .leading, spacing: 6) {
-                Text(current.title).font(.system(size: 21, weight: .heavy)).foregroundStyle(Night.text).fixedSize(horizontal: false, vertical: true)
-                if !current.subtitle.isEmpty { Text(current.subtitle).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2) }
-                Text(([current.source.title, current.meta].filter { !$0.isEmpty }).joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.meta).lineLimit(2)
+                Text(current.name).font(.system(size: 21, weight: .heavy)).foregroundStyle(Night.text).fixedSize(horizontal: false, vertical: true)
+                if !current.second.isEmpty { Text(current.second).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2) }
+                if let o = details?.original, !o.isEmpty { Text(o).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2).textSelection(.enabled) }
+                Text(([current.source.title, current.note].filter { !$0.isEmpty }).joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.meta).lineLimit(2)
                 // Оценка Шикимори, если тайтл там есть; нажатие открывает его страницу.
                 if let sc = shiki.mangaScore(current), sc.score > 0, let url = Shikimori.mangaURL(current) {
                     Link(destination: url) { ScoreBox(label: "Shikimori", value: sc.score, link: true) }.padding(.top, 2)
                 }
-                if offline { Label("Без сети — показаны скачанные главы", systemImage: "wifi.slash").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.fresh) }
+                if offline { Label(L("Без сети — показаны скачанные главы"), systemImage: "wifi.slash").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.fresh) }
             }
         }.padding(.horizontal, 18)
     }
@@ -270,18 +271,18 @@ struct MangaTitleView: View {
             HStack(spacing: 10) {
                 Button { openContinue(d) } label: { Label(continueTitle(d), systemImage: "book.fill").frame(maxWidth: .infinity) }.buttonStyle(PillStyle(primary: true)).disabled(d.chapters.isEmpty)
                 Menu {
-                    Button { downloads.download(d, d.chapters.filter { !manga.isRead(current, $0) }) } label: { Label("Скачать непрочитанные", systemImage: "arrow.down.circle") }
-                    Button { downloads.download(d, nextChapters(d, 5)) } label: { Label("Скачать следующие 5 глав", systemImage: "arrow.down.to.line") }
-                    Button { downloads.download(d, d.chapters) } label: { Label("Скачать все главы (\(d.chapters.count))", systemImage: "square.and.arrow.down.on.square") }
-                    if downloads.count(current) > 0 { Button(role: .destructive) { downloads.deleteTitle(current) } label: { Label("Удалить скачанное", systemImage: "trash") } }
-                } label: { Label(downloads.count(current) > 0 ? "\(downloads.count(current)) гл." : "Скачать", systemImage: "arrow.down.circle") }.buttonStyle(PillStyle())
+                    Button { downloads.download(d, d.chapters.filter { !manga.isRead(current, $0) }) } label: { Label(L("Скачать непрочитанные"), systemImage: "arrow.down.circle") }
+                    Button { downloads.download(d, nextChapters(d, 5)) } label: { Label(L("Скачать следующие 5 глав"), systemImage: "arrow.down.to.line") }
+                    Button { downloads.download(d, d.chapters) } label: { Label(L("Скачать все главы (\(d.chapters.count))"), systemImage: "square.and.arrow.down.on.square") }
+                    if downloads.count(current) > 0 { Button(role: .destructive) { downloads.deleteTitle(current) } label: { Label(L("Удалить скачанное"), systemImage: "trash") } }
+                } label: { Label(downloads.count(current) > 0 ? L("\(downloads.count(current)) гл.") : L("Скачать"), systemImage: "arrow.down.circle") }.buttonStyle(PillStyle())
             }
-            if !d.info.isEmpty { Text(d.info.joined(separator: "\n")).font(.system(size: 13)).foregroundStyle(Night.muted) }
+            if !d.info.isEmpty { Text(d.info.map(Lang.server).joined(separator: "\n")).font(.system(size: 13)).foregroundStyle(Night.muted) }
             if !d.summary.isEmpty {
                 Text(d.summary).font(.system(size: 15)).foregroundStyle(Night.text.opacity(0.9)).lineLimit(expanded ? nil : 4)
                     .onTapGesture { withAnimation { expanded.toggle() } }
             }
-            if !d.tags.isEmpty { FlowLayout(spacing: 6) { ForEach(d.tags.prefix(14), id: \.self) { Text($0).font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.text).padding(.horizontal, 10).frame(height: 28).background(Night.raised, in: Capsule()) } } }
+            if !d.tags.isEmpty { FlowLayout(spacing: 6) { ForEach(d.tags.prefix(14), id: \.self) { Text(Lang.server($0)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.text).padding(.horizontal, 10).frame(height: 28).background(Night.raised, in: Capsule()) } } }
         }.padding(.horizontal, 18)
     }
     func chapters(_ d: MangaDetails) -> some View {
@@ -289,11 +290,11 @@ struct MangaTitleView: View {
         let shown = newestFirst ? list.reversed() : list
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Главы · \(d.chapters.count)").font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text)
+                Text(L("Главы · \(d.chapters.count)")).font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
-                Button { newestFirst.toggle() } label: { Label(newestFirst ? "Сначала новые" : "По порядку", systemImage: "arrow.up.arrow.down").font(.system(size: 14, weight: .semibold)) }.foregroundStyle(Night.muted)
+                Button { newestFirst.toggle() } label: { Label(newestFirst ? L("Сначала новые") : L("По порядку"), systemImage: "arrow.up.arrow.down").font(.system(size: 14, weight: .semibold)) }.foregroundStyle(Night.muted)
             }.padding(.horizontal, 18).padding(.bottom, 8)
-            if d.chapters.isEmpty { EmptyState(icon: "book.closed", title: "Глав пока нет", text: "Источник ещё не выложил главы этого тайтла.") }
+            if d.chapters.isEmpty { EmptyState(icon: "book.closed", title: L("Глав пока нет"), text: L("Источник ещё не выложил главы этого тайтла.")) }
             LazyVStack(spacing: 0) {
                 ForEach(shown, id: \.element.id) { i, ch in
                     ChapterRow(item: current, chapter: ch, details: d) { reading = ReaderStart(details: d, index: i, page: manga.isRead(current, ch) && manga.positions[current.id]?.chapter != ch.id ? 0 : manga.page(current, ch)) }
@@ -303,8 +304,8 @@ struct MangaTitleView: View {
         }
     }
     func continueTitle(_ d: MangaDetails) -> String {
-        guard let p = manga.positions[current.id], d.chapters.contains(where: { $0.id == p.chapter }) else { return "Читать с начала" }
-        return "Продолжить · \(p.title)"
+        guard let p = manga.positions[current.id], d.chapters.contains(where: { $0.id == p.chapter }) else { return L("Читать с начала") }
+        return L("Продолжить · \(Lang.server(p.title))")
     }
     func openContinue(_ d: MangaDetails) {
         if let p = manga.positions[current.id], let i = d.chapters.firstIndex(where: { $0.id == p.chapter }) { reading = ReaderStart(details: d, index: i, page: p.page) }
@@ -337,28 +338,28 @@ struct ChapterRow: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(chapter.title).font(.system(size: 15, weight: current ? .bold : .medium)).foregroundStyle(read && !current ? Night.muted : Night.text).lineLimit(2).multilineTextAlignment(.leading)
-                    if current, let p = manga.positions[item.id] { Text("Вы здесь · стр. \(p.page + 1) из \(max(p.count, p.page + 1))").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.progress) }
-                    else if read { Text("Прочитано").font(.system(size: 12)).foregroundStyle(Night.muted) }
+                    if current, let p = manga.positions[item.id] { Text(L("Вы здесь · стр. \(p.page + 1) из \(max(p.count, p.page + 1))")).font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.progress) }
+                    else if read { Text(L("Прочитано")).font(.system(size: 12)).foregroundStyle(Night.muted) }
                     if let f = downloads.failed[key] { Text(f).font(.system(size: 12)).foregroundStyle(Night.danger).lineLimit(2) }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
             Group {
                 if downloads.done.contains(key) {
-                    Menu { Button(role: .destructive) { downloads.delete(item, chapter) } label: { Label("Удалить с устройства", systemImage: "trash") } } label: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Night.scoreHigh) }
-                        .accessibilityLabel("Скачано")
+                    Menu { Button(role: .destructive) { downloads.delete(item, chapter) } label: { Label(L("Удалить с устройства"), systemImage: "trash") } } label: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Night.scoreHigh) }
+                        .accessibilityLabel(L("Скачано"))
                 } else if let p = downloads.progress[key] {
                     Button { downloads.cancel(item, chapter) } label: {
                         ZStack { Circle().stroke(Night.stroke, lineWidth: 3); Circle().trim(from: 0, to: max(0.03, p)).stroke(Night.progress, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)); Image(systemName: "stop.fill").font(.system(size: 8)) }
                             .frame(width: 22, height: 22)
-                    }.accessibilityLabel("Остановить загрузку")
+                    }.accessibilityLabel(L("Остановить загрузку"))
                 } else {
-                    Button { downloads.download(details, [chapter]) } label: { Image(systemName: "arrow.down.circle") }.accessibilityLabel("Скачать главу")
+                    Button { downloads.download(details, [chapter]) } label: { Image(systemName: "arrow.down.circle") }.accessibilityLabel(L("Скачать главу"))
                 }
             }.font(.system(size: 22)).foregroundStyle(Night.text).frame(width: 44, height: 44)
         }
         .padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 4)
         .contextMenu {
-            Button { manga.toggleRead(item, chapter) } label: { Label(read ? "Отметить непрочитанной" : "Отметить прочитанной", systemImage: read ? "circle" : "checkmark.circle") }
+            Button { manga.toggleRead(item, chapter) } label: { Label(read ? L("Отметить непрочитанной") : L("Отметить прочитанной"), systemImage: read ? "circle" : "checkmark.circle") }
         }
     }
 }
@@ -382,12 +383,12 @@ struct MangaAccountsView: View {
     var body: some View {
         GeometryReader { geo in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack { Text("Аккаунты").font(.system(size: 22, weight: .bold)).foregroundStyle(.white); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
+                HStack { Text(L("Аккаунты")).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button(L("Закрыть")) { dismiss() }.buttonStyle(NightButtonStyle()) }
                 YoruAccountCard()
                 DisclosureGroup(isExpanded: $showServices) {
                     serviceAccounts.padding(.top, 10)
                 } label: {
-                    Text("Аккаунты сервисов").font(.system(size: 17, weight: .semibold))
+                    Text(L("Аккаунты сервисов")).font(.system(size: 17, weight: .semibold))
                 }
                 .padding(14).background(Night.panel, in: RoundedRectangle(cornerRadius: 16))
                 .tint(Night.text).foregroundStyle(Night.text)
@@ -402,18 +403,18 @@ struct MangaAccountsView: View {
         .sheet(isPresented: $shikiSheet) { ShikiConnectView() }
         .sheet(isPresented: $lib) { MangaLibLoginView(provider: libProvider) }
         .sheet(isPresented: $comx, onDismiss: { Task { await accounts.refreshComx() } }) { ComxLoginView() }
-        .confirmationDialog("Выйти из сервиса?", isPresented: Binding(get: { leave != nil }, set: { if !$0 { leave = nil } }), titleVisibility: .visible, presenting: leave) { svc in
-            Button("Только на этом устройстве") { Task { await signOut(svc) } }
-            Button("На всех устройствах аккаунта", role: .destructive) { yoru.forgetEverywhere(svc); Task { await signOut(svc) } }
-        } message: { _ in Text("Вход сохранён в аккаунте Yoru. Выход на всех устройствах удалит его из аккаунта.") }
+        .confirmationDialog(L("Выйти из сервиса?"), isPresented: Binding(get: { leave != nil }, set: { if !$0 { leave = nil } }), titleVisibility: .visible, presenting: leave) { svc in
+            Button(L("Только на этом устройстве")) { Task { await signOut(svc) } }
+            Button(L("На всех устройствах аккаунта"), role: .destructive) { yoru.forgetEverywhere(svc); Task { await signOut(svc) } }
+        } message: { _ in Text(L("Вход сохранён в аккаунте Yoru. Выход на всех устройствах удалит его из аккаунта.")) }
     }
     private var serviceAccounts: some View {
         VStack(alignment: .leading, spacing: 10) {
-            row("Anime 365", icon: "play.tv.fill", status: store.token.isEmpty ? "Не выполнен вход · без входа видео не играет" : (store.account.isEmpty ? "Вход выполнен" : store.account), logged: !store.token.isEmpty, login: { anime = true }, logout: nil)
-            row("MangaLib", icon: "book.fill", status: accounts.libLogged ? (accounts.libName.isEmpty ? "Вход выполнен" : accounts.libName) : "Не выполнен вход · без входа скрыты тайтлы 18+", logged: accounts.libLogged, login: { libProvider = nil; lib = true }, logout: { if yoru.logged { leave = "mangalib" } else { accounts.libLogout() } },
-                alt: [("Через VK", { libProvider = "vkontakte"; lib = true }), ("Через Яндекс", { libProvider = "yandex"; lib = true })])
-            row("Com-X", icon: "books.vertical.fill", status: accounts.comxLogged ? "Вход выполнен" : "Не выполнен вход · читать можно и без него", logged: accounts.comxLogged, login: { comx = true }, logout: { if yoru.logged { leave = "comx" } else { Task { await accounts.comxLogout() } } })
-            row("Шикимори", icon: "star.bubble.fill", status: shiki.signedIn ? "\(shiki.nickname) · оценки и просмотренные серии уходят в ваш список" : "Не выполнен вход · оценки и список просмотренного",
+            row("Anime 365", icon: "play.tv.fill", status: store.token.isEmpty ? L("Не выполнен вход · без входа видео не играет") : (store.account.isEmpty ? L("Вход выполнен") : store.account), logged: !store.token.isEmpty, login: { anime = true }, logout: nil)
+            row("MangaLib", icon: "book.fill", status: accounts.libLogged ? (accounts.libName.isEmpty ? L("Вход выполнен") : accounts.libName) : L("Не выполнен вход · без входа скрыты тайтлы 18+"), logged: accounts.libLogged, login: { libProvider = nil; lib = true }, logout: { if yoru.logged { leave = "mangalib" } else { accounts.libLogout() } },
+                alt: [(L("Через VK"), { libProvider = "vkontakte"; lib = true }), (L("Через Яндекс"), { libProvider = "yandex"; lib = true })])
+            row("Com-X", icon: "books.vertical.fill", status: accounts.comxLogged ? L("Вход выполнен") : L("Не выполнен вход · читать можно и без него"), logged: accounts.comxLogged, login: { comx = true }, logout: { if yoru.logged { leave = "comx" } else { Task { await accounts.comxLogout() } } })
+            row(L("Шикимори"), icon: "star.bubble.fill", status: shiki.signedIn ? L("\(shiki.nickname) · оценки и просмотренные серии уходят в ваш список") : L("Не выполнен вход · оценки и список просмотренного"),
                 logged: shiki.signedIn, login: { shikiSheet = true }, logout: { shiki.signOut() })
         }
     }
@@ -433,8 +434,8 @@ struct MangaAccountsView: View {
                 Text(status).font(.system(size: 13)).foregroundStyle(Night.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            if logged, let logout { Button("Выйти", action: logout).buttonStyle(PillStyle()) }
-            else { Button(logged ? "Открыть" : "Войти", action: login).buttonStyle(PillStyle(primary: !logged)) }
+            if logged, let logout { Button(L("Выйти"), action: logout).buttonStyle(PillStyle()) }
+            else { Button(logged ? L("Открыть") : L("Войти"), action: login).buttonStyle(PillStyle(primary: !logged)) }
         }
         // Другие способы входа (VK, Яндекс) — отдельной строкой под основной кнопкой.
         if !logged && !alt.isEmpty {
@@ -474,7 +475,7 @@ struct WebPage: UIViewRepresentable {
             popup.isOpaque = false; popup.backgroundColor = UIColor(Night.bg)
             let close = UIButton(type: .close, primaryAction: UIAction { [weak popup] _ in popup?.removeFromSuperview() })
             close.frame = CGRect(x: popup.bounds.width - 52, y: 8, width: 44, height: 44); close.autoresizingMask = [.flexibleLeftMargin]
-            close.accessibilityLabel = "Закрыть окно входа"
+            close.accessibilityLabel = L("Закрыть окно входа")
             popup.addSubview(close); webView.addSubview(popup)
             return popup
         }
@@ -503,17 +504,17 @@ struct MangaLibLoginView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Вход в MangaLib").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                Text(L("Вход в MangaLib")).font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
-                if busy { ProgressView().tint(.white) }
-                Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle())
+                if busy { ProgressView().tint(Night.text) }
+                Button(L("Закрыть")) { dismiss() }.buttonStyle(NightButtonStyle())
             }.padding(14)
             if !error.isEmpty { Text(error).font(.system(size: 13)).foregroundStyle(.orange).padding(.horizontal, 14).padding(.bottom, 8) }
             WebPage(url: MangaLib.authorizeURL(state: state, challenge: challenge), decide: { u in
                 guard u.absoluteString.hasPrefix(MangaLib.redirect) else { return true }
                 let q = URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems ?? []
                 guard let code = q.first(where: { $0.name == "code" })?.value, q.first(where: { $0.name == "state" })?.value == state else {
-                    error = "Вход отменён. Попробуйте ещё раз."; return false
+                    error = L("Вход отменён. Попробуйте ещё раз."); return false
                 }
                 busy = true
                 Task { do { try await accounts.libExchange(code: code, verifier: verifier); dismiss() } catch { self.error = error.localizedDescription }; busy = false }
@@ -536,11 +537,11 @@ struct ComxLoginView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Вход в Com-X").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
-                    Text(accounts.comxLogged ? "Вход выполнен" : "Нажмите «Вход» на сайте").font(.system(size: 12)).foregroundStyle(accounts.comxLogged ? Night.scoreHigh : Night.meta)
+                    Text(L("Вход в Com-X")).font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+                    Text(accounts.comxLogged ? L("Вход выполнен") : L("Нажмите «Вход» на сайте")).font(.system(size: 12)).foregroundStyle(accounts.comxLogged ? Night.scoreHigh : Night.meta)
                 }
                 Spacer()
-                Button(accounts.comxLogged ? "Готово" : "Закрыть") { dismiss() }.buttonStyle(NightButtonStyle(selected: accounts.comxLogged))
+                Button(accounts.comxLogged ? L("Готово") : L("Закрыть")) { dismiss() }.buttonStyle(NightButtonStyle(selected: accounts.comxLogged))
             }.padding(14)
             WebPage(url: Comx.base, finished: { _ in
                 Task {
@@ -568,7 +569,7 @@ struct ShikiConnectView: View {
     @State var editing = false
     @State var leaving = false
     @ObservedObject var yoru = YoruAccount.shared
-    func field<F: View>(_ f: F) -> some View { f.font(.system(size: 16)).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 48).background(Night.panel, in: RoundedRectangle(cornerRadius: 12)) }
+    func field<F: View>(_ f: F) -> some View { f.font(.system(size: 16)).foregroundStyle(Night.text).padding(.horizontal, 14).frame(height: 48).background(Night.panel, in: RoundedRectangle(cornerRadius: 12)) }
     func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(n)").font(.system(size: 13, weight: .bold)).foregroundStyle(Night.text).frame(width: 22, height: 22).background(Night.panel, in: Circle())
@@ -578,40 +579,40 @@ struct ShikiConnectView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack { Text("Шикимори").font(.system(size: 22, weight: .bold)).foregroundStyle(.white); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(NightButtonStyle()) }
-                Text("Оценки, «Смотрю» и «Просмотрено» уходят в ваш список на Шикимори, а список просмотренного виден в «Моё». Вход хранится в аккаунте Yoru — на других устройствах входить не нужно.")
+                HStack { Text(L("Шикимори")).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button(L("Закрыть")) { dismiss() }.buttonStyle(NightButtonStyle()) }
+                Text(L("Оценки, «Смотрю» и «Просмотрено» уходят в ваш список на Шикимори, а список просмотренного виден в «Моё». Вход хранится в аккаунте Yoru — на других устройствах входить не нужно."))
                     .font(.system(size: 14)).foregroundStyle(Night.meta)
                 if shiki.signedIn {
-                    Text("Вход выполнен: \(shiki.nickname)").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.scoreHigh)
-                    Button(shiki.syncing ? (shiki.syncStep.isEmpty ? "Синхронизирую…" : shiki.syncStep) : "Синхронизировать просмотренное") { Task { await shiki.syncBoth(store, report: true) } }
+                    Text(L("Вход выполнен: \(shiki.nickname)")).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.scoreHigh)
+                    Button(shiki.syncing ? (shiki.syncStep.isEmpty ? L("Синхронизирую…") : shiki.syncStep) : L("Синхронизировать просмотренное")) { Task { await shiki.syncBoth(store, report: true) } }
                         .buttonStyle(NightButtonStyle(selected: true)).disabled(shiki.syncing)
-                    Text("Работает в обе стороны: отмеченное на Шикимори становится просмотренным в Yoru, а просмотренное в Yoru уходит на Шикимори. Также при каждом запуске.").font(.system(size: 12)).foregroundStyle(Night.meta)
-                    Button("Выйти из Шикимори") { if yoru.logged { leaving = true } else { shiki.signOut() } }.buttonStyle(NightButtonStyle())
-                        .confirmationDialog("Выйти из Шикимори?", isPresented: $leaving, titleVisibility: .visible) {
-                            Button("Только на этом iPhone") { shiki.signOut() }
-                            Button("На всех устройствах аккаунта", role: .destructive) { yoru.forgetEverywhere("shikimori"); shiki.signOut() }
-                            Button("Отмена", role: .cancel) {}
-                        } message: { Text("Вход сохранён в аккаунте Yoru. Выход на всех устройствах удалит его из аккаунта.") }
+                    Text(L("Работает в обе стороны: отмеченное на Шикимори становится просмотренным в Yoru, а просмотренное в Yoru уходит на Шикимори. Также при каждом запуске.")).font(.system(size: 12)).foregroundStyle(Night.meta)
+                    Button(L("Выйти из Шикимори")) { if yoru.logged { leaving = true } else { shiki.signOut() } }.buttonStyle(NightButtonStyle())
+                        .confirmationDialog(L("Выйти из Шикимори?"), isPresented: $leaving, titleVisibility: .visible) {
+                            Button(L("Только на этом iPhone")) { shiki.signOut() }
+                            Button(L("На всех устройствах аккаунта"), role: .destructive) { yoru.forgetEverywhere("shikimori"); shiki.signOut() }
+                            Button(L("Отмена"), role: .cancel) {}
+                        } message: { Text(L("Вход сохранён в аккаунте Yoru. Выход на всех устройствах удалит его из аккаунта.")) }
                 } else if shiki.configured && !editing {
-                    Button(busy ? "Открываю Шикимори…" : "Войти через Шикимори") { Task { await signIn() } }
+                    Button(busy ? L("Открываю Шикимори…") : L("Войти через Шикимори")) { Task { await signIn() } }
                         .buttonStyle(NightButtonStyle(selected: true)).disabled(busy)
-                    if !shiki.builtIn { Button("Изменить ключи приложения") { editing = true }.font(.system(size: 14)).foregroundStyle(Night.muted) }
+                    if !shiki.builtIn { Button(L("Изменить ключи приложения")) { editing = true }.font(.system(size: 14)).foregroundStyle(Night.muted) }
                 } else {
-                    Text("Один раз нужно создать приложение на Шикимори — так сайт разрешает Yoru менять ваш список.")
+                    Text(L("Один раз нужно создать приложение на Шикимори — так сайт разрешает Yoru менять ваш список."))
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
-                    step(1, "Откройте «Приложения» на сайте (нужно войти) и нажмите «создать» справа от заголовка.")
-                    Button("Открыть shikimori.io ↗") { openURL(URL(string: Shikimori.site + "/oauth/applications")!) }.buttonStyle(NightButtonStyle())
-                    step(2, "Название — Yoru. В «Redirect URI» вставьте адрес ниже, отметьте право user_rates и сохраните.")
-                    Button("Скопировать yoru://shikimori") { UIPasteboard.general.string = ShikiAccount.redirect; shiki.message = "Адрес скопирован" }.buttonStyle(NightButtonStyle())
-                    step(3, "Скопируйте сюда Client ID и Client Secret со страницы приложения.")
-                    field(TextField("", text: $id, prompt: Text("Client ID").foregroundStyle(Night.rgb(0x9c9eaf))).textInputAutocapitalization(.never).autocorrectionDisabled())
-                    field(SecureField("", text: $secret, prompt: Text("Client Secret").foregroundStyle(Night.rgb(0x9c9eaf))))
-                    Button(busy ? "Открываю Шикимори…" : "Сохранить и войти") {
+                    step(1, L("Откройте «Приложения» на сайте (нужно войти) и нажмите «создать» справа от заголовка."))
+                    Button(L("Открыть shikimori.io ↗")) { openURL(URL(string: Shikimori.site + "/oauth/applications")!) }.buttonStyle(NightButtonStyle())
+                    step(2, L("Название — Yoru. В «Redirect URI» вставьте адрес ниже, отметьте право user_rates и сохраните."))
+                    Button(L("Скопировать yoru://shikimori")) { UIPasteboard.general.string = ShikiAccount.redirect; shiki.message = L("Адрес скопирован") }.buttonStyle(NightButtonStyle())
+                    step(3, L("Скопируйте сюда Client ID и Client Secret со страницы приложения."))
+                    field(TextField("", text: $id, prompt: Text("Client ID").foregroundStyle(Night.placeholder)).textInputAutocapitalization(.never).autocorrectionDisabled())
+                    field(SecureField("", text: $secret, prompt: Text("Client Secret").foregroundStyle(Night.placeholder)))
+                    Button(busy ? L("Открываю Шикимори…") : L("Сохранить и войти")) {
                         shiki.setAppKeys(id: id.trimmingCharacters(in: .whitespacesAndNewlines), secret: secret.trimmingCharacters(in: .whitespacesAndNewlines))
                         secret = ""; editing = false
                         Task { await signIn() }
                     }.buttonStyle(NightButtonStyle(selected: true)).disabled(busy || id.trimmingCharacters(in: .whitespaces).isEmpty || secret.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Text("Ключи хранятся только в Связке ключей этого iPhone.").font(.system(size: 12)).foregroundStyle(Night.meta)
+                    Text(L("Ключи хранятся только в Связке ключей этого iPhone.")).font(.system(size: 12)).foregroundStyle(Night.meta)
                 }
                 if !shiki.message.isEmpty { Text(shiki.message).font(.system(size: 13)).foregroundStyle(Night.fresh) }
             }.padding(20)

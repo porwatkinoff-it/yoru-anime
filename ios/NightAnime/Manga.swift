@@ -19,6 +19,11 @@ struct MangaItem: Identifiable, Hashable, Codable {
     var subtitle = ""
     var cover = ""
     var meta = ""
+    // Английское название с MangaLib. Русское остаётся в title: по нему тайтл ищут на Шикимори и видят другие устройства.
+    var eng: String?
+    var name: String { Lang.english ? [eng ?? "", title, subtitle].first { !$0.isEmpty && !$0.contains(/[а-яё]/.ignoresCase()) } ?? title : title }
+    var second: String { name == title ? subtitle : "" }
+    var note: String { meta.components(separatedBy: " · ").map(Lang.server).joined(separator: " · ") }
     var id: String { source.rawValue + ":" + key }
     static func == (a: MangaItem, b: MangaItem) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -30,10 +35,11 @@ struct MangaChapter: Identifiable, Hashable, Codable {
     var name: String
     var branch: Int? = nil
     var title: String {
-        let head = [volume.isEmpty ? nil : "Том \(volume)", number.isEmpty ? nil : "Глава \(number)"].compactMap { $0 }.joined(separator: " · ")
-        if head.isEmpty { return name.isEmpty ? "Глава" : name }
+        let head = [volume.isEmpty ? nil : L("Том \(volume)"), number.isEmpty ? nil : L("Глава \(number)")].compactMap { $0 }.joined(separator: " · ")
+        if head.isEmpty { return name.isEmpty ? L("Глава") : name }
         return name.isEmpty ? head : head + " — " + name
     }
+    // Сохраняется вместе с местом чтения, общим для устройств, поэтому по-русски; на экран — через Lang.server.
     var short: String { number.isEmpty ? (name.isEmpty ? "Глава" : name) : "Глава \(number)" }
 }
 struct MangaDetails: Codable {
@@ -43,6 +49,20 @@ struct MangaDetails: Codable {
     var info: [String] = []
     // Главы по порядку чтения: первая — первой.
     var chapters: [MangaChapter] = []
+    var original: String?
+}
+// Среди «других названий» MangaLib вперемешку лежат переводы на все языки — родное узнаём по письменности:
+// манхва — хангыль, маньхуа — иероглифы без каны, манга — кана или иероглифы, обычные для японского (первый уровень JIS).
+func nativeTitle(_ names: [String], type: String) -> String? {
+    func has(_ s: String, _ r: [ClosedRange<UInt32>]) -> Bool { s.unicodeScalars.contains { c in r.contains { $0.contains(c.value) } } }
+    let kana: [ClosedRange<UInt32>] = [0x3041...0x3096, 0x30A1...0x30FA], han: [ClosedRange<UInt32>] = [0x4E00...0x9FFF], hangul: [ClosedRange<UInt32>] = [0xAC00...0xD7A3]
+    switch type {
+    case "Манхва": return names.first { has($0, hangul) }
+    case "Маньхуа": return names.first { has($0, han) && !has($0, kana) && !has($0, hangul) }
+    case "Манга": return names.first { has($0, kana) } ?? names.first { s in
+        has(s, han) && !has(s, hangul) && s.allSatisfy { c in guard let d = String(c).data(using: .shiftJIS) else { return false }; return d.count < 2 || d[0] < 0x98 } }
+    default: return nil
+    }
 }
 struct MangaError: LocalizedError { let message: String; var errorDescription: String? { message } }
 
@@ -64,16 +84,16 @@ enum MangaLib {
         let token = auth ? await MangaAccounts.shared.libAccess() : nil
         if let token { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         #if DEBUG
-        if QA.has("--manga-offline") { throw MangaError(message: "Не удалось подключиться к MangaLib. Проверьте интернет.") }
+        if QA.has("--manga-offline") { throw MangaError(message: L("Не удалось подключиться к MangaLib. Проверьте интернет.")) }
         #endif
         let (data, response): (Data, URLResponse)
-        do { (data, response) = try await session.data(for: r) } catch { throw MangaError(message: "Не удалось подключиться к MangaLib. Проверьте интернет.") }
+        do { (data, response) = try await session.data(for: r) } catch { throw MangaError(message: L("Не удалось подключиться к MangaLib. Проверьте интернет.")) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, token != nil, retry, await MangaAccounts.shared.libRefresh() { return try await request(path, query, method: method, body: body, auth: auth, retry: false) }
         let json = try? JSONSerialization.jsonObject(with: data)
         guard (200..<300).contains(status), let json else {
-            if status == 404 || status == 451 || status == 403 { throw MangaError(message: token == nil ? "MangaLib показывает этот тайтл только после входа. Войдите в аккаунт MangaLib." : "MangaLib не отдаёт этот тайтл.") }
-            throw MangaError(message: "MangaLib ответил с ошибкой \(status). Повторите позже.")
+            if status == 404 || status == 451 || status == 403 { throw MangaError(message: token == nil ? L("MangaLib показывает этот тайтл только после входа. Войдите в аккаунт MangaLib.") : L("MangaLib не отдаёт этот тайтл.")) }
+            throw MangaError(message: L("MangaLib ответил с ошибкой \(status). Повторите позже."))
         }
         return json
     }
@@ -85,7 +105,7 @@ enum MangaLib {
         let rating = (d["rating"] as? [String: Any])?["averageFormated"] as? String ?? ""
         return MangaItem(source: .mangalib, key: d["slug_url"] as? String ?? "", title: rus.isEmpty ? name : rus, subtitle: rus.isEmpty ? "" : name,
                          cover: cover["default"] as? String ?? cover["md"] as? String ?? cover["thumbnail"] as? String ?? "",
-                         meta: [rating.isEmpty ? nil : "★ " + rating, type.isEmpty ? nil : type, year.isEmpty ? nil : String(year.prefix(4))].compactMap { $0 }.joined(separator: " · "))
+                         meta: [rating.isEmpty ? nil : "★ " + rating, type.isEmpty ? nil : type, year.isEmpty ? nil : String(year.prefix(4))].compactMap { $0 }.joined(separator: " · "), eng: d["eng_name"] as? String)
     }
     static func search(_ q: String, page: Int, swapped: Bool = false) async throws -> ([MangaItem], Bool) {
         var query = [("site_id[]", "1"), ("page", "\(page)"), ("fields[]", "rate_avg"), ("fields[]", "rate")]
@@ -107,7 +127,7 @@ enum MangaLib {
     }
     static func details(_ m: MangaItem) async throws -> MangaDetails {
         let slug = m.key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? m.key
-        async let info = request("/manga/\(slug)", [("fields[]", "summary"), ("fields[]", "genres"), ("fields[]", "tags"), ("fields[]", "releaseDate"), ("fields[]", "authors"), ("fields[]", "status_id")])
+        async let info = request("/manga/\(slug)", [("fields[]", "summary"), ("fields[]", "otherNames"), ("fields[]", "genres"), ("fields[]", "tags"), ("fields[]", "releaseDate"), ("fields[]", "authors"), ("fields[]", "status_id")])
         async let list = request("/manga/\(slug)/chapters")
         let d = ((try await info) as? [String: Any])?["data"] as? [String: Any] ?? [:]
         var item = MangaLib.item(d); if item.key.isEmpty { item = m }
@@ -120,7 +140,8 @@ enum MangaLib {
         let status = (d["status"] as? [String: Any])?["label"] as? String
         let authors = (d["authors"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
         let summary = Self.plainText(d["summary"]).trimmingCharacters(in: .whitespacesAndNewlines)
-        return MangaDetails(item: item, summary: summary, tags: genres, info: [status, authors.isEmpty ? nil : authors].compactMap { $0 }, chapters: chapters)
+        return MangaDetails(item: item, summary: summary, tags: genres, info: [status, authors.isEmpty ? nil : authors].compactMap { $0 }, chapters: chapters,
+                            original: nativeTitle(d["otherNames"] as? [String] ?? [], type: (d["type"] as? [String: Any])?["label"] as? String ?? ""))
     }
     /// Описание MangaLib приходит строкой или документом вида {type: doc, content: [paragraph → text]}.
     nonisolated static func plainText(_ value: Any?) -> String {
@@ -140,7 +161,7 @@ enum MangaLib {
         let pages = (d["pages"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }.compactMap { u -> URL? in
             u.hasPrefix("http") ? URL(string: u) : URL(string: images + "/" + u.drop { $0 == "/" })
         }
-        guard !pages.isEmpty else { throw MangaError(message: "В этой главе нет страниц") }
+        guard !pages.isEmpty else { throw MangaError(message: L("В этой главе нет страниц")) }
         return pages
     }
     // Вход через OAuth с PKCE: пользователь вводит пароль на странице auth.lib.social, приложение получает только код.
@@ -180,7 +201,7 @@ enum MangaLib {
             web?.load(URLRequest(url: Self.base))
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 35_000_000_000)
-                self?.finish(MangaError(message: "Com-X не открылся: сайт долго проверяет браузер. Повторите позже."))
+                self?.finish(MangaError(message: L("Com-X не открылся: сайт долго проверяет браузер. Повторите позже.")))
             }
         }
     }
@@ -203,13 +224,13 @@ enum MangaLib {
     // Тело асинхронной JS-функции выполняется на странице com-x.life; если проверка сайта истекла, проходим её снова.
     func run(_ js: String, _ args: [String: Any] = [:], retry: Bool = true) async throws -> Any? {
         try await prepare()
-        guard let web else { throw MangaError(message: "Com-X недоступен") }
+        guard let web else { throw MangaError(message: L("Com-X недоступен")) }
         do {
             let value = try await web.callAsyncJavaScript(js, arguments: args, in: nil, contentWorld: .page)
             if let d = value as? [String: Any], d["challenge"] as? Bool == true { throw MangaError(message: "challenge") }
             return value
         } catch {
-            guard retry else { throw MangaError(message: "Com-X не ответил. Повторите позже.") }
+            guard retry else { throw MangaError(message: L("Com-X не ответил. Повторите позже.")) }
             ready = false
             return try await run(js, args, retry: false)
         }
@@ -237,7 +258,7 @@ enum MangaLib {
             // Название на сайте записано как «Original / Русское».
             let parts = (e["title"] as? String ?? "").components(separatedBy: " / ")
             let title = parts.count > 1 ? parts.dropFirst().joined(separator: " / ") : parts.first ?? ""
-            return MangaItem(source: .comx, key: u.path, title: title.isEmpty ? "Комикс" : title, subtitle: parts.count > 1 ? parts[0] : "", cover: e["cover"] as? String ?? "", meta: e["meta"] as? String ?? "")
+            return MangaItem(source: .comx, key: u.path, title: title.isEmpty ? L("Комикс") : title, subtitle: parts.count > 1 ? parts[0] : "", cover: e["cover"] as? String ?? "", meta: e["meta"] as? String ?? "")
         }
         return (list, d["more"] as? Bool ?? false)
     }
@@ -283,7 +304,7 @@ enum MangaLib {
                 info: [...d.querySelectorAll('.page__list li')].map(li => li.textContent.replace(/\\s+/g, ' ').trim())};
         """
         let d = try await shared.run(js, ["path": m.key]) as? [String: Any] ?? [:]
-        guard let data = d["data"] as? [String: Any], let news = (data["news_id"] as? NSNumber)?.intValue else { throw MangaError(message: "Не удалось прочитать страницу Com-X") }
+        guard let data = d["data"] as? [String: Any], let news = (data["news_id"] as? NSNumber)?.intValue else { throw MangaError(message: L("Не удалось прочитать страницу Com-X")) }
         var item = m
         if let t = d["title"] as? String, !t.isEmpty {
             let parts = t.components(separatedBy: " / ")
@@ -316,7 +337,7 @@ enum MangaLib {
         """
         let d = try await shared.run(js, ["path": "/readcomix/\(ch.id).html"]) as? [String: Any] ?? [:]
         let urls = (d["images"] as? [String] ?? []).compactMap { p in p.hasPrefix("http") ? URL(string: p) : URL(string: "https://img.com-x.life/comix/" + p.drop { $0 == "/" }) }
-        guard !urls.isEmpty else { throw MangaError(message: d["logged"] as? Bool == false ? "Com-X не показал страницы. Возможно, глава доступна только после входа." : "В этой главе нет страниц") }
+        guard !urls.isEmpty else { throw MangaError(message: d["logged"] as? Bool == false ? L("Com-X не показал страницы. Возможно, глава доступна только после входа.") : L("В этой главе нет страниц")) }
         return urls
     }
 }
@@ -358,8 +379,8 @@ enum MangaAPI {
         #if DEBUG
         // Проверка вида без входа: папки как у MangaLib на проверочной манге.
         if QA.has("--manga-fixtures") {
-            saved = Saved(at: .distantFuture, folders: ["1": Folder(name: "Читаю", color: "#ff9b40", abandoned: false), "2": Folder(name: "В планах", color: "#2196f3", abandoned: false),
-                                                         "3": Folder(name: "Брошено", color: "#f44336", abandoned: true), "4": Folder(name: "Прочитано", color: "#4caf50", abandoned: false), "5": Folder(name: "Любимые", color: "#e91e63", abandoned: false)],
+            saved = Saved(at: .distantFuture, folders: ["1": Folder(name: L("Читаю"), color: "#ff9b40", abandoned: false), "2": Folder(name: L("В планах"), color: "#2196f3", abandoned: false),
+                                                         "3": Folder(name: L("Брошено"), color: "#f44336", abandoned: true), "4": Folder(name: L("Прочитано"), color: "#4caf50", abandoned: false), "5": Folder(name: L("Любимые"), color: "#e91e63", abandoned: false)],
                           items: ["fixture-1": "1", "fixture-2": "2", "fixture-3": "3", "fixture-4": "4", "fixture-5": "5"])
         }
         #endif
@@ -461,12 +482,12 @@ enum MangaAPI {
     }
     func libExchange(code: String, verifier: String) async throws {
         let j = try await MangaLib.request("/auth/oauth/token", method: "POST", body: ["grant_type": "authorization_code", "client_id": "1", "redirect_uri": MangaLib.redirect, "code_verifier": verifier, "code": code], auth: false) as? [String: Any]
-        guard let j, store(j) else { throw MangaError(message: "MangaLib не выдал вход. Попробуйте ещё раз.") }
+        guard let j, store(j) else { throw MangaError(message: L("MangaLib не выдал вход. Попробуйте ещё раз.")) }
         await refreshLibName()
     }
     func refreshLibName() async {
         guard tokens != nil, let d = (try? await MangaLib.request("/auth/me") as? [String: Any])?["data"] as? [String: Any] else { return }
-        libName = d["username"] as? String ?? d["name"] as? String ?? "Аккаунт"
+        libName = d["username"] as? String ?? d["name"] as? String ?? L("Аккаунт")
         UserDefaults.standard.set(libName, forKey: "mangalib-name")
         await MangaMarks.shared.refresh()
     }
@@ -720,16 +741,16 @@ enum MangaImages {
     static func fetch(_ url: URL) async throws -> Data {
         if url.isFileURL { return try Data(contentsOf: url) }
         #if DEBUG
-        if QA.has("--manga-offline") { throw MangaError(message: "Страница не загрузилась") }
+        if QA.has("--manga-offline") { throw MangaError(message: L("Страница не загрузилась")) }
         #endif
         trimOnce()
         let file = cache.appendingPathComponent(MangaDownloads.hash(url.absoluteString))
         if let d = try? Data(contentsOf: file) { return d }
-        var last: Error = MangaError(message: "Страница не загрузилась")
+        var last: Error = MangaError(message: L("Страница не загрузилась"))
         for attempt in 0..<3 {
             do {
                 let (d, r) = try await session.data(for: request(url))
-                guard (r as? HTTPURLResponse)?.statusCode == 200, d.count > 100 else { throw MangaError(message: "Страница не загрузилась (\((r as? HTTPURLResponse)?.statusCode ?? 0))") }
+                guard (r as? HTTPURLResponse)?.statusCode == 200, d.count > 100 else { throw MangaError(message: L("Страница не загрузилась (\((r as? HTTPURLResponse)?.statusCode ?? 0))")) }
                 try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
                 try? d.write(to: file, options: .atomic)
                 return d
@@ -780,11 +801,11 @@ enum MangaImages {
 // Тайтл и страницы без сети для проверки экранов: --manga-fixtures.
 enum MangaFixtures {
     static func items(_ s: MangaSource) -> [MangaItem] {
-        (1...9).map { MangaItem(source: s, key: "fixture-\($0)", title: "Проверочная манга \($0)", subtitle: "Fixture \($0)", cover: "", meta: "★ 9,\($0) · Манга · 2024") }
+        (1...9).map { MangaItem(source: s, key: "fixture-\($0)", title: L("Проверочная манга \($0)"), subtitle: "Fixture \($0)", cover: "", meta: L("★ 9,\($0) · Манга · 2024")) }
     }
     static func details(_ m: MangaItem) -> MangaDetails {
         MangaDetails(item: m, summary: "Тестовое описание тайтла для проверки экрана манги.", tags: ["Фэнтези", "Приключения"], info: ["Онгоинг"],
-                     chapters: (1...12).map { MangaChapter(id: "\($0)", volume: "1", number: "\($0)", name: $0 == 1 ? "Начало" : "") })
+                     chapters: (1...12).map { MangaChapter(id: "\($0)", volume: "1", number: "\($0)", name: $0 == 1 ? L("Начало") : "") })
     }
     static func pages() -> [URL] {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("manga-fixture", isDirectory: true)
@@ -796,7 +817,7 @@ enum MangaFixtures {
                 let image = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 1200)).image { ctx in
                     UIColor.white.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 800, height: 1200))
                     color.setFill(); ctx.fill(CGRect(x: 40, y: 40, width: 720, height: 1120))
-                    ("Страница \(i + 1)" as NSString).draw(at: CGPoint(x: 200, y: 540), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 80), .foregroundColor: UIColor.white])
+                    (L("Страница \(i + 1)") as NSString).draw(at: CGPoint(x: 200, y: 540), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 80), .foregroundColor: UIColor.white])
                 }
                 try? image.pngData()?.write(to: file)
             }

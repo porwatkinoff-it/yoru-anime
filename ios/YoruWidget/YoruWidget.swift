@@ -28,7 +28,7 @@ struct DownloadActivityWidget: Widget {
                     Remaining(state: s).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(s.finished ? "Загрузки готовы" : s.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(s.finished ? say("Загрузки готовы", "Downloads are ready") : s.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -54,7 +54,7 @@ struct LockScreenDownload: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: state.finished ? "checkmark.circle.fill" : "arrow.down.circle.fill").foregroundStyle(accent)
-                Text(state.finished ? "Загрузки готовы" : state.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(state.finished ? say("Загрузки готовы", "Downloads are ready") : state.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                 Spacer(minLength: 8)
                 Remaining(state: state).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
             }
@@ -101,10 +101,12 @@ struct Remaining: View {
     }
 }
 
+// Виджету хватает шести фраз, словарь приложения ему не нужен.
+func say(_ ru: String, _ en: String) -> String { Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true ? ru : en }
 func subtitle(_ s: DownloadAttributes.ContentState) -> String {
-    if s.finished { return s.failed > 0 ? "Скачано: \(s.done) · с ошибкой: \(s.failed)" : "Скачано серий: \(s.done)" }
-    var parts = [s.left == 1 ? "Осталась 1 серия" : "Осталось серий: \(s.left)"]
-    if s.done > 0 { parts.append("готово: \(s.done)") }
-    if s.failed > 0 { parts.append("ошибок: \(s.failed)") }
+    if s.finished { return s.failed > 0 ? say("Скачано: \(s.done) · с ошибкой: \(s.failed)", "Downloaded: \(s.done) · failed: \(s.failed)") : say("Скачано серий: \(s.done)", "Episodes downloaded: \(s.done)") }
+    var parts = [s.left == 1 ? say("Осталась 1 серия", "1 episode left") : say("Осталось серий: \(s.left)", "Episodes left: \(s.left)")]
+    if s.done > 0 { parts.append(say("готово: \(s.done)", "done: \(s.done)")) }
+    if s.failed > 0 { parts.append(say("ошибок: \(s.failed)", "failed: \(s.failed)")) }
     return parts.joined(separator: " · ")
 }

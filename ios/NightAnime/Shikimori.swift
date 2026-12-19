@@ -260,7 +260,7 @@ struct ShikiRate: Identifiable, Codable, Equatable {
     var episodes: Int
     var siteScore: Double
     var updated: String
-    static let statuses: [(String, String)] = [("watching", "Смотрю"), ("rewatching", "Пересматриваю"), ("completed", "Просмотрено"), ("planned", "Запланировано"), ("on_hold", "Отложено"), ("dropped", "Брошено")]
+    static let statuses: [(String, String)] = [("watching", L("Смотрю")), ("rewatching", L("Пересматриваю")), ("completed", L("Просмотрено")), ("planned", L("Запланировано")), ("on_hold", L("Отложено")), ("dropped", L("Брошено"))]
     static func statusTitle(_ s: String) -> String { statuses.first { $0.0 == s }?.1 ?? s }
     init?(_ o: [String: Any]) {
         guard let id = (o["id"] as? NSNumber)?.intValue, let a = o["anime"] as? [String: Any], let mal = (a["id"] as? NSNumber)?.intValue else { return nil }
@@ -314,12 +314,12 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         // Демо для проверки вида без ключей приложения: запись в сеть не пройдёт, но экраны видны.
         if QA.has("--shiki-demo") {
             userId = 1; nickname = "demo"; tokens = ["access_token": "demo", "expires_at": 9e12]
-            let a: [[String: Any]] = [["id": 1, "score": 10, "status": "completed", "episodes": 28, "updated_at": "2026-11-10", "anime": ["id": 52991, "russian": "Провожающая в последний путь Фрирен", "name": "Sousou no Frieren", "kind": "tv", "episodes": 28, "score": "9.25", "image": ["original": "/system/animes/original/52991.jpg"]]],
-                                      ["id": 2, "score": 0, "status": "watching", "episodes": 3, "updated_at": "2026-11-15", "anime": ["id": 59978, "russian": "Провожающая в последний путь Фрирен 2", "name": "Sousou no Frieren 2nd Season", "kind": "tv", "episodes": 10, "score": "8.9", "image": ["original": "/system/animes/original/59978.jpg"]]],
-                                      ["id": 3, "score": 9, "status": "completed", "episodes": 64, "updated_at": "2026-10-01", "anime": ["id": 5114, "russian": "Стальной алхимик: Братство", "name": "Fullmetal Alchemist: Brotherhood", "kind": "tv", "episodes": 64, "score": "9.1", "image": ["original": "/system/animes/original/5114.jpg"]]],
-                                      ["id": 4, "score": 0, "status": "planned", "episodes": 0, "updated_at": "2026-09-01", "anime": ["id": 30001, "russian": "Запланировано", "name": "Planned", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]],
-                                      ["id": 5, "score": 0, "status": "on_hold", "episodes": 4, "updated_at": "2026-09-02", "anime": ["id": 30002, "russian": "Отложено", "name": "On hold", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]],
-                                      ["id": 6, "score": 0, "status": "dropped", "episodes": 2, "updated_at": "2026-09-03", "anime": ["id": 30003, "russian": "Брошено", "name": "Dropped", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]]]
+            let a: [[String: Any]] = [["id": 1, "score": 10, "status": "completed", "episodes": 28, "updated_at": "2026-11-10", "anime": ["id": 52991, "russian": L("Провожающая в последний путь Фрирен"), "name": "Sousou no Frieren", "kind": "tv", "episodes": 28, "score": "9.25", "image": ["original": "/system/animes/original/52991.jpg"]]],
+                                      ["id": 2, "score": 0, "status": "watching", "episodes": 3, "updated_at": "2026-11-15", "anime": ["id": 59978, "russian": L("Провожающая в последний путь Фрирен 2"), "name": "Sousou no Frieren 2nd Season", "kind": "tv", "episodes": 10, "score": "8.9", "image": ["original": "/system/animes/original/59978.jpg"]]],
+                                      ["id": 3, "score": 9, "status": "completed", "episodes": 64, "updated_at": "2026-10-01", "anime": ["id": 5114, "russian": L("Стальной алхимик: Братство"), "name": "Fullmetal Alchemist: Brotherhood", "kind": "tv", "episodes": 64, "score": "9.1", "image": ["original": "/system/animes/original/5114.jpg"]]],
+                                      ["id": 4, "score": 0, "status": "planned", "episodes": 0, "updated_at": "2026-09-01", "anime": ["id": 30001, "russian": L("Запланировано"), "name": "Planned", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]],
+                                      ["id": 5, "score": 0, "status": "on_hold", "episodes": 4, "updated_at": "2026-09-02", "anime": ["id": 30002, "russian": L("Отложено"), "name": "On hold", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]],
+                                      ["id": 6, "score": 0, "status": "dropped", "episodes": 2, "updated_at": "2026-09-03", "anime": ["id": 30003, "russian": L("Брошено"), "name": "Dropped", "kind": "tv", "episodes": 12, "score": "7.5", "image": ["original": ""]]]]
             rates = Dictionary(a.compactMap(ShikiRate.init).map { ($0.malId, $0) }, uniquingKeysWith: { a, _ in a })
         }
         #endif
@@ -333,11 +333,11 @@ struct ShikiRate: Identifiable, Codable, Equatable {
     // Вызывается с адресом, на который Шикимори вернул после входа: yoru://shikimori?code=…
     func finish(_ callback: URL) async throws {
         guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else {
-            throw APIError(message: "Шикимори не вернул код входа")
+            throw APIError(message: L("Шикимори не вернул код входа"))
         }
         try await token(["grant_type": "authorization_code", "code": code, "redirect_uri": Self.redirect])
         let me = try await call("GET", "/api/users/whoami") as? [String: Any]
-        guard let id = (me?["id"] as? NSNumber)?.intValue else { throw APIError(message: "Не удалось узнать пользователя Шикимори") }
+        guard let id = (me?["id"] as? NSNumber)?.intValue else { throw APIError(message: L("Не удалось узнать пользователя Шикимори")) }
         userId = id; nickname = me?["nickname"] as? String ?? ""
         UserDefaults.standard.set(id, forKey: "shiki-user"); UserDefaults.standard.set(nickname, forKey: "shiki-nick")
         YoruAccount.shared.vaultChanged("shikimori")
@@ -506,18 +506,18 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         guard signedIn, !syncing else { return }
         syncing = true; reporting = report; syncResult = ""; if report { message = "" }
         defer { syncing = false; reporting = false }
-        syncStep = "Шикимори: загружаю ваш список…"
+        syncStep = L("Шикимори: загружаю ваш список…")
         await refresh()
-        syncStep = "Шикимори: переношу просмотренное в Yoru…"
+        syncStep = L("Шикимори: переношу просмотренное в Yoru…")
         let got = await pullToApp(store)
-        syncStep = "Шикимори: отправляю просмотренное из Yoru…"
+        syncStep = L("Шикимори: отправляю просмотренное из Yoru…")
         let sent = await importLocal(store, all: report)
         if got > 0 { await store.sync() }
         if report {
             var parts: [String] = []
-            if got > 0 { parts.append("из Шикимори: \(got)") }
-            if sent > 0 { parts.append("на Шикимори: \(sent)") }
-            message = !message.isEmpty ? message : parts.isEmpty ? "Всё уже совпадает с Шикимори" : "Перенесено " + parts.joined(separator: ", ")
+            if got > 0 { parts.append(L("из Шикимори: \(got)")) }
+            if sent > 0 { parts.append(L("на Шикимори: \(sent)")) }
+            message = !message.isEmpty ? message : parts.isEmpty ? L("Всё уже совпадает с Шикимори") : L("Перенесено ") + parts.joined(separator: ", ")
             syncResult = message
         }
     }
@@ -565,9 +565,9 @@ struct ShikiRate: Identifiable, Codable, Equatable {
                 // Токены Шикимори одноразовые: если их уже обновило другое устройство, свежие лежат в аккаунте Yoru.
                 let old = tokens["refresh_token"] as? String
                 if await YoruAccount.shared.recover("shikimori"), tokens["refresh_token"] as? String != old { return }
-                signOut(); throw APIError(message: "Вход в Шикимори истёк — войдите снова")
+                signOut(); throw APIError(message: L("Вход в Шикимори истёк — войдите снова"))
             }
-            throw APIError(message: "Шикимори не пустил (\(code))")
+            throw APIError(message: L("Шикимори не пустил (\(code))"))
         }
         o["expires_at"] = Date().timeIntervalSince1970 + ((o["expires_in"] as? NSNumber)?.doubleValue ?? 86400) - 60
         tokens = o; Self.saveKeychain(try? JSONSerialization.data(withJSONObject: o))
@@ -577,7 +577,7 @@ struct ShikiRate: Identifiable, Codable, Equatable {
         if ((tokens["expires_at"] as? NSNumber)?.doubleValue ?? 0) < Date().timeIntervalSince1970, let refresh = tokens["refresh_token"] as? String {
             try await token(["grant_type": "refresh_token", "refresh_token": refresh])
         }
-        guard let access = tokens["access_token"] as? String, let url = URL(string: Shikimori.site + path) else { throw APIError(message: "Войдите в Шикимори") }
+        guard let access = tokens["access_token"] as? String, let url = URL(string: Shikimori.site + path) else { throw APIError(message: L("Войдите в Шикимори")) }
         for attempt in 0..<3 {
             var r = URLRequest(url: url, timeoutInterval: 20)
             r.httpMethod = method; r.setValue(Self.agent, forHTTPHeaderField: "User-Agent"); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
@@ -585,11 +585,11 @@ struct ShikiRate: Identifiable, Codable, Equatable {
             let (data, resp) = try await URLSession.shared.data(for: r)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 429 && attempt < 2 { try await Task.sleep(for: .milliseconds(800 * (attempt + 1))); continue }
-            if code == 401 { tokens["expires_at"] = 0; throw APIError(message: "Шикимори попросил войти заново") }
-            guard (200..<300).contains(code) else { throw APIError(message: "Шикимори ответил ошибкой \(code)") }
+            if code == 401 { tokens["expires_at"] = 0; throw APIError(message: L("Шикимори попросил войти заново")) }
+            guard (200..<300).contains(code) else { throw APIError(message: L("Шикимори ответил ошибкой \(code)")) }
             return data.isEmpty ? [:] : try JSONSerialization.jsonObject(with: data)
         }
-        throw APIError(message: "Шикимори занят — попробуйте позже")
+        throw APIError(message: L("Шикимори занят — попробуйте позже"))
     }
     private static func keychain(account: String = "oauth") -> Data? {
         var result: CFTypeRef?
@@ -632,7 +632,7 @@ struct ShikiRate: Identifiable, Codable, Equatable {
     // «Филлер», «Рекап» или nil для обычной серии с номером n.
     func tag(_ mal: Int, _ n: Double) -> String? {
         guard mal > 0, n > 0, n == n.rounded(), let m = marks[mal] else { return nil }
-        return m.filler.contains(Int(n)) ? "Филлер" : m.recap.contains(Int(n)) ? "Рекап" : nil
+        return m.filler.contains(Int(n)) ? L("Филлер") : m.recap.contains(Int(n)) ? L("Рекап") : nil
     }
 
     // Оценка серии по десятибалльной шкале (на MyAnimeList зрители ставят от 1 до 5) или nil.

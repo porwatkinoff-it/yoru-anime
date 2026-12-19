@@ -84,15 +84,15 @@ final class Yoru {
     byte[] raw=in==null?new byte[0]:Sync.readAll(in);String text=new String(raw,"UTF-8");
     if(sg!=null&&!lanProofOk(sg,code,raw,x.getHeaderField("X-Yoru-Proof")))throw new IOException("no proof"); // не наш сервер
     if(def&&p.getBoolean("via-lan",false)!=!base.equals(main))p.edit().putBoolean("via-lan",!base.equals(main)).apply();
-    JSONObject j;try{j=new JSONObject(text);}catch(JSONException e){if(code==200)throw new Fail("Сервер Yoru ответил непонятно. Проверьте интернет.");j=new JSONObject();}
-    if(code==401&&auth){signedOut(c);throw new Fail(j.optString("error","Вход в аккаунт Yoru завершён. Войдите снова."));}
-    if(code!=200)throw new Fail(j.optString("error","Сервер Yoru ответил ошибкой ("+code+")"));
+    JSONObject j;try{j=new JSONObject(text);}catch(JSONException e){if(code==200)throw new Fail(Lang.t("Сервер Yoru ответил непонятно. Проверьте интернет."));j=new JSONObject();}
+    if(code==401&&auth){signedOut(c);throw new Fail(j.optString("error",Lang.t("Вход в аккаунт Yoru завершён. Войдите снова.")));}
+    if(code!=200)throw new Fail(j.optString("error",Lang.t("Сервер Yoru ответил ошибкой ({})",code)));
     return j;}
    catch(Fail f){throw f;}
    catch(Exception e){if(i==bases.size()-1&&def&&!looked){looked=true;String found=findLAN(c);if(found!=null&&!bases.contains(found)){p.edit().putString("lan",found).apply();bases.add(found);}}}
    finally{if(x!=null)x.disconnect();}
   }
-  throw new Fail("Сервер Yoru недоступен. Проверьте интернет.");
+  throw new Fail(Lang.t("Сервер Yoru недоступен. Проверьте интернет."));
  }
  static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format("%02x",x&255));return s.toString();}
  static String shaHex(String s)throws Exception{return hex(java.security.MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8")));}
@@ -128,7 +128,7 @@ final class Yoru {
   try{nsd.stopServiceDiscovery(holder[0]);}catch(Exception ignored){}
   return out[0];
  }
- static byte[] salt(Context c,String who)throws Exception{String s=call(c,"/v1/prelogin",new JSONObject().put("login",who),false).optString("salt");if(s.isEmpty())throw new Fail("Сервер Yoru ответил неожиданно");return unb64(s);}
+ static byte[] salt(Context c,String who)throws Exception{String s=call(c,"/v1/prelogin",new JSONObject().put("login",who),false).optString("salt");if(s.isEmpty())throw new Fail(Lang.t("Сервер Yoru ответил неожиданно"));return unb64(s);}
 
  // ───────────── Вход и регистрация (вызывать не из главного потока) ─────────────
  static void signedIn(Context c,JSONObject j,byte[] enc)throws Exception{
@@ -175,21 +175,21 @@ final class Yoru {
   String id=response.optString("id"),poll=response.optString("poll");
   int seconds=response.optInt("expiresIn");
   if(!id.matches("[0-9a-f]{32}")||!poll.matches("[A-Za-z0-9_-]{43}")||seconds<1||seconds>180)
-   throw new Fail("Сервер Yoru не вернул QR-код.");
+   throw new Fail(Lang.t("Сервер Yoru не вернул QR-код."));
   return new LoginCode(id,poll,server,seconds);
  }
  static JSONObject pollQr(Context c,LoginCode code)throws Exception{
-  if(logged(c)||!code.server.equals(main(c)))throw new Fail("Откройте вход по QR-коду заново.");
+  if(logged(c)||!code.server.equals(main(c)))throw new Fail(Lang.t("Откройте вход по QR-коду заново."));
   JSONObject response=call(c,"/v1/qr/poll",code.request(),false);
   if("pending".equals(response.optString("status")))return null;
   if(!"approved".equals(response.optString("status"))||response.optString("token").isEmpty()||response.optString("login").isEmpty())
-   throw new Fail("Сервер Yoru ответил неожиданно.");
+   throw new Fail(Lang.t("Сервер Yoru ответил неожиданно."));
   return response;
  }
  static void finishQr(Context c,LoginCode code,JSONObject response)throws Exception{
-  if(logged(c)||!code.server.equals(main(c)))throw new Fail("Откройте вход по QR-коду заново.");
+  if(logged(c)||!code.server.equals(main(c)))throw new Fail(Lang.t("Откройте вход по QR-коду заново."));
   byte[] key=open(response.optString("sealedKey"),code.key);
-  if(key==null||key.length!=32)throw new Fail("Не удалось прочитать ключ аккаунта. Откройте новый QR-код.");
+  if(key==null||key.length!=32)throw new Fail(Lang.t("Не удалось прочитать ключ аккаунта. Откройте новый QR-код."));
   signedIn(c,response,key);
  }
  static void cancelQr(Context c,LoginCode code){
@@ -197,7 +197,7 @@ final class Yoru {
  }
  // Имя Telegram-бота, который выдаёт коды приглашения; null — сервер его не назвал.
  static String inviteBot(Context c){try{String b=call(c,"/v1/info",new JSONObject(),false).optString("bot","");return b.matches("[A-Za-z0-9_]{5,32}")?b:null;}catch(Exception e){return null;}}
- static String forgot(Context c,String who)throws Exception{return call(c,"/v1/forgot",new JSONObject().put("login",who),false).optString("note","Если у аккаунта подтверждена почта, на неё отправлен код.");}
+ static String forgot(Context c,String who)throws Exception{return call(c,"/v1/forgot",new JSONObject().put("login",who),false).optString("note",Lang.t("Если у аккаунта подтверждена почта, на неё отправлен код."));}
  // Новый пароль по коду из письма. Входы в сервисы были зашифрованы старым паролем — их придётся повторить.
  static void reset(Context c,String who,String code,String password)throws Exception{
   byte[] s=random(16);byte[][] k=keys(password,s);

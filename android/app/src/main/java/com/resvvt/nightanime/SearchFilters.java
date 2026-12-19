@@ -25,7 +25,7 @@ final class SearchFilters {
  static List<Period> periods(){
   List<Period> out=new ArrayList<>();int last=thisYear()+(Calendar.getInstance().get(Calendar.MONTH)>=Calendar.OCTOBER?1:0);
   for(int y=last;y>=2010;y--)out.add(new Period(""+y,y,y));
-  out.add(new Period("2000-е",2000,2009));out.add(new Period("1990-е",1990,1999));out.add(new Period("До 1990",1900,1989));return out;
+  out.add(new Period(Lang.t("2000-е"),2000,2009));out.add(new Period(Lang.t("1990-е"),1990,1999));out.add(new Period(Lang.t("До 1990"),1900,1989));return out;
  }
  // Сезон бывает только у конкретного года: без него берём текущий, а с десятилетием сезон снимаем.
  void pickSeason(String s){season=season.equals(s)?"":s;if(!season.isEmpty()&&(period==null||period.from!=period.to)){int y=thisYear();period=new Period(""+y,y,y);}}
@@ -53,37 +53,37 @@ final class SearchFilters {
  }
  List<Tag> tags(){
   List<Tag> t=new ArrayList<>();
-  for(String[] s:STATUSES)if(s[0].equals(status))t.add(new Tag(s[1],()->status=""));
-  for(String[] k:KINDS)if(kinds.contains(k[0]))t.add(new Tag(k[1],()->kinds.remove(k[0])));
-  if(!season.isEmpty())t.add(new Tag(season,()->season=""));
+  for(String[] s:STATUSES)if(s[0].equals(status))t.add(new Tag(Lang.t(s[1]),()->status=""));
+  for(String[] k:KINDS)if(kinds.contains(k[0]))t.add(new Tag(Lang.t(k[1]),()->kinds.remove(k[0])));
+  if(!season.isEmpty())t.add(new Tag(Lang.t(season),()->season=""));
   if(period!=null)t.add(new Tag(period.title,()->{period=null;season="";}));
-  for(int i=0;i<GENRES.length;i++){int id=GENRES[i];if(genres.contains(id))t.add(new Tag(GENRE_NAMES[i],()->genres.remove(id)));}
+  for(int i=0;i<GENRES.length;i++){int id=GENRES[i];if(genres.contains(id))t.add(new Tag(Lang.t(GENRE_NAMES[i]),()->genres.remove(id)));}
   return t;
  }
- String title(){List<Tag> t=tags();return t.size()==1?t.get(0).title:"По фильтрам";}
+ String title(){List<Tag> t=tags();return t.size()==1?t.get(0).title:Lang.t("По фильтрам");}
 
  // ───────────── Окно «Фильтры» ─────────────
  private interface Fill{void into(ViewGroup box);}
  static void open(MainActivity a,SearchFilters now,java.util.function.Consumer<SearchFilters> apply){
   SearchFilters[] d={now.copy()};
-  Dialog dl=new Dialog(a,android.R.style.Theme_DeviceDefault_NoActionBar);
+  Dialog dl=new Dialog(a,a.dialogTheme());
   LinearLayout col=a.column();col.setBackgroundColor(MainActivity.BG);
   col.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
-  LinearLayout bar=a.row();bar.setPadding(a.side(),a.dp(10),a.side(),a.dp(6));bar.addView(a.bold("Фильтры",22,MainActivity.TEXT),new LinearLayout.LayoutParams(0,-2,1));bar.addView(a.pill("Закрыть",false,dl::dismiss));col.addView(bar);
+  LinearLayout bar=a.row();bar.setPadding(a.side(),a.dp(10),a.side(),a.dp(6));bar.addView(a.bold(Lang.t("Фильтры"),22,MainActivity.TEXT),new LinearLayout.LayoutParams(0,-2,1));bar.addView(a.pill(Lang.t("Закрыть"),false,dl::dismiss));col.addView(bar);
   ScrollView sv=new ScrollView(a);LinearLayout body=a.column();body.setPadding(0,0,0,a.dp(16));sv.addView(body);col.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
   List<Runnable> draws=new ArrayList<>();Runnable redraw=()->{for(Runnable r:draws)r.run();};
-  Button reset=a.pill("Сбросить",false,()->{d[0]=new SearchFilters();redraw.run();});
-  section(a,body,"Статус",null,new Flow(a),draws,box->{for(String[] s:STATUSES)add(a,box,s[1],d[0].status.equals(s[0]),()->d[0].status=d[0].status.equals(s[0])?"":s[0],redraw);});
-  section(a,body,"Тип",null,new Flow(a),draws,box->{for(String[] k:KINDS)add(a,box,k[1],d[0].kinds.contains(k[0]),()->{if(!d[0].kinds.remove(k[0]))d[0].kinds.add(k[0]);},redraw);});
-  section(a,body,"Сезон",null,new Flow(a),draws,box->{for(String s:SEASONS)add(a,box,s,d[0].season.equals(s),()->d[0].pickSeason(s),redraw);});
+  Button reset=a.pill(Lang.t("Сбросить"),false,()->{d[0]=new SearchFilters();redraw.run();});
+  section(a,body,Lang.t("Статус"),null,new Flow(a),draws,box->{for(String[] s:STATUSES)add(a,box,Lang.t(s[1]),d[0].status.equals(s[0]),()->d[0].status=d[0].status.equals(s[0])?"":s[0],redraw);});
+  section(a,body,Lang.t("Тип"),null,new Flow(a),draws,box->{for(String[] k:KINDS)add(a,box,Lang.t(k[1]),d[0].kinds.contains(k[0]),()->{if(!d[0].kinds.remove(k[0]))d[0].kinds.add(k[0]);},redraw);});
+  section(a,body,Lang.t("Сезон"),null,new Flow(a),draws,box->{for(String s:SEASONS)add(a,box,Lang.t(s),d[0].season.equals(s),()->d[0].pickSeason(s),redraw);});
   LinearLayout years=a.row();years.setPadding(a.side(),0,a.side(),0);
-  section(a,body,"Год",null,years,draws,box->{for(Period p:periods())add(a,box,p.title,d[0].isPeriod(p),()->d[0].pickPeriod(p),redraw);});
-  section(a,body,"Жанры","Если выбрать несколько, покажем аниме, где есть все сразу",new Flow(a),draws,box->{for(int i=0;i<GENRES.length;i++){int id=GENRES[i];add(a,box,GENRE_NAMES[i],d[0].genres.contains(id),()->{if(!d[0].genres.remove(id))d[0].genres.add(id);},redraw);}});
+  section(a,body,Lang.t("Год"),null,years,draws,box->{for(Period p:periods())add(a,box,p.title,d[0].isPeriod(p),()->d[0].pickPeriod(p),redraw);});
+  section(a,body,Lang.t("Жанры"),Lang.t("Если выбрать несколько, покажем аниме, где есть все сразу"),new Flow(a),draws,box->{for(int i=0;i<GENRES.length;i++){int id=GENRES[i];add(a,box,Lang.t(GENRE_NAMES[i]),d[0].genres.contains(id),()->{if(!d[0].genres.remove(id))d[0].genres.add(id);},redraw);}});
   draws.add(()->{reset.setEnabled(d[0].active());reset.setAlpha(d[0].active()?1:.5f);});
   LinearLayout foot=a.row();foot.setPadding(a.side(),a.dp(10),a.side(),a.dp(12));foot.addView(reset);
-  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,a.dp(a.tv?50:46),1);lp.leftMargin=a.dp(10);Button show=a.pill("Показать",true,()->{dl.dismiss();apply.accept(d[0]);});foot.addView(show,lp);col.addView(foot);
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,a.dp(a.tv?50:46),1);lp.leftMargin=a.dp(10);Button show=a.pill(Lang.t("Показать"),true,()->{dl.dismiss();apply.accept(d[0]);});foot.addView(show,lp);col.addView(foot);
   redraw.run();
-  dl.setContentView(col);dl.show();if(dl.getWindow()!=null)dl.getWindow().setLayout(-1,-1);
+  dl.setContentView(col);dl.show();MainActivity.fill(dl);
   // Открываем ряд годов на выбранном.
   years.post(()->{for(int i=0;i<years.getChildCount();i++)if(years.getChildAt(i).isSelected())((HorizontalScrollView)years.getParent()).scrollTo(years.getChildAt(i).getLeft()-a.side(),0);});
  }

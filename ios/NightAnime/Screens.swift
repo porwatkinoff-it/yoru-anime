@@ -9,17 +9,17 @@ enum Route: Hashable { case title(AnimeItem, resume: Bool = false), shelf(Shelf)
 // Подборки главной: как у Netflix и Кинопоиска — ряды по теме, внутри по рейтингу.
 enum Shelves {
     static var year: Int { Calendar.current.component(.year, from: Date()) }
-    static let airing = Shelf(title: "Сейчас выходят", params: ["isAiring": "1", "fields": AnimeStore.cardFields + ",descriptions"])
+    static let airing = Shelf(title: L("Сейчас выходят"), params: ["isAiring": "1", "fields": AnimeStore.cardFields + ",descriptions"])
     static var home: [Shelf] {
-        [Shelf(title: "Лучшее \(year) года", params: ["year": "\(year)"]), Shelf(title: "Фильмы", params: ["type": "movie"]),
-         genre(1, "Экшен"), genre(22, "Романтика"), Shelf(title: "Лучшее \(year - 1) года", params: ["year": "\(year - 1)"]),
-         genre(4, "Комедия"), genre(62, "Исекай"), genre(36, "Повседневность"), genre(10, "Фэнтези"), genre(7, "Детективы")]
+        [Shelf(title: L("Лучшее \(year) года"), params: ["year": "\(year)"]), Shelf(title: L("Фильмы"), params: ["type": "movie"]),
+         genre(1, L("Экшен")), genre(22, L("Романтика")), Shelf(title: L("Лучшее \(year - 1) года"), params: ["year": "\(year - 1)"]),
+         genre(4, L("Комедия")), genre(62, L("Исекай")), genre(36, L("Повседневность")), genre(10, L("Фэнтези")), genre(7, L("Детективы"))]
     }
     static func genre(_ id: Int, _ title: String) -> Shelf { Shelf(title: title, params: ["genres": "\(id)"]) }
-    static let genres: [Genre] = [(1, "Экшен"), (2, "Приключения"), (4, "Комедия"), (8, "Драма"), (10, "Фэнтези"), (22, "Романтика"), (24, "Фантастика"), (36, "Повседневность"), (62, "Исекай"), (7, "Детектив"),
-                                  (37, "Сверхъестественное"), (23, "Школа"), (30, "Спорт"), (18, "Меха"), (40, "Психологическое"), (41, "Триллер"), (14, "Ужасы"), (13, "Исторический"), (19, "Музыка"), (63, "Ияшикей"),
-                                  (76, "Выживание"), (27, "Сёнен"), (42, "Сейнен"), (25, "Сёдзё"), (43, "Дзёсей"), (38, "Военное"), (17, "Боевые искусства"), (31, "Супер сила"), (29, "Космос"), (82, "Городское фэнтези"),
-                                  (6, "Демоны"), (32, "Вампиры"), (21, "Самураи"), (66, "Махо-сёдзё"), (72, "Реинкарнация"), (78, "Путешествие во времени"), (20, "Пародия"), (35, "Гарем")].map { Genre(id: $0.0, title: $0.1) }
+    static let genres: [Genre] = [(1, L("Экшен")), (2, L("Приключения")), (4, L("Комедия")), (8, L("Драма")), (10, L("Фэнтези")), (22, L("Романтика")), (24, L("Фантастика")), (36, L("Повседневность")), (62, L("Исекай")), (7, L("Детектив")),
+                                  (37, L("Сверхъестественное")), (23, L("Школа")), (30, L("Спорт")), (18, L("Меха")), (40, L("Психологическое")), (41, L("Триллер")), (14, L("Ужасы")), (13, L("Исторический")), (19, L("Музыка")), (63, L("Ияшикей")),
+                                  (76, L("Выживание")), (27, L("Сёнен")), (42, L("Сейнен")), (25, L("Сёдзё")), (43, L("Дзёсей")), (38, L("Военное")), (17, L("Боевые искусства")), (31, L("Супер сила")), (29, L("Космос")), (82, L("Городское фэнтези")),
+                                  (6, L("Демоны")), (32, L("Вампиры")), (21, L("Самураи")), (66, L("Махо-сёдзё")), (72, L("Реинкарнация")), (78, L("Путешествие во времени")), (20, L("Пародия")), (35, L("Гарем"))].map { Genre(id: $0.0, title: $0.1) }
 }
 
 struct RootView: View {
@@ -31,12 +31,12 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $store.tab) {
             // Два раздела — аниме и манга; «Моё» и «Загрузки» общие, внутри переключатель Аниме/Манга.
-            NavigationStack(path: $store.homePath) { HomeView().routes() }.tabItem { Label("Аниме", systemImage: "play.tv.fill") }.tag(0)
-            MangaTab().tabItem { Label("Манга", systemImage: "book.fill") }.tag(4)
+            NavigationStack(path: $store.homePath) { HomeView().routes() }.tabItem { Label(L("Аниме"), systemImage: "play.tv.fill") }.tag(0)
+            MangaTab().tabItem { Label(L("Манга"), systemImage: "book.fill") }.tag(4)
             // Один поиск на всё: аниме, манга MangaLib, комиксы Com-X и ссылки Шикимори.
-            NavigationStack(path: $store.searchPath) { SearchView().routes() }.tabItem { Label("Поиск", systemImage: "magnifyingglass") }.tag(5)
-            NavigationStack { SplitSection(title: "Моё") { LibraryView() } manga: { MangaLibraryView() }.routes() }.tabItem { Label("Моё", systemImage: "heart.fill") }.tag(2)
-            NavigationStack { SplitSection(title: "Загрузки") { DownloadsView() } manga: { MangaDownloadsView() }.routes() }.tabItem { Label("Загрузки", systemImage: "arrow.down.circle.fill") }.tag(3)
+            NavigationStack(path: $store.searchPath) { SearchView().routes() }.tabItem { Label(L("Поиск"), systemImage: "magnifyingglass") }.tag(5)
+            NavigationStack { SplitSection(title: L("Моё")) { LibraryView() } manga: { MangaLibraryView() }.routes() }.tabItem { Label(L("Моё"), systemImage: "heart.fill") }.tag(2)
+            NavigationStack { SplitSection(title: L("Загрузки")) { DownloadsView() } manga: { MangaDownloadsView() }.routes() }.tabItem { Label(L("Загрузки"), systemImage: "arrow.down.circle.fill") }.tag(3)
         }
         // Запуск: аккаунт и телевизор — по очереди (синхронизация зависит от входа), остальное параллельно и не ждёт поиска приставки.
         .task {
@@ -52,10 +52,10 @@ struct RootView: View {
         .overlay(alignment: .bottom) { ShikiSyncBanner().padding(.bottom, 62) }
         .task { if Updater.due { update = try? await Updater.check() } }
         // Новая версия на GitHub: iPhone не ставит IPA сам — открываем страницу релиза.
-        .alert(update.map { "Доступна Yoru \($0.version)" } ?? "", isPresented: Binding(get: { update != nil }, set: { if !$0 { update = nil } }), presenting: update) { r in
-            Button("Скачать на GitHub") { openURL(r.page) }
-            Button("Позже", role: .cancel) {}
-        } message: { r in Text("Сейчас установлена \(Updater.current).\(r.notes.isEmpty ? "" : "\n\n" + String(r.notes.prefix(600)))") }
+        .alert(update.map { L("Доступна Yoru \($0.version)") } ?? "", isPresented: Binding(get: { update != nil }, set: { if !$0 { update = nil } }), presenting: update) { r in
+            Button(L("Скачать на GitHub")) { openURL(r.page) }
+            Button(L("Позже"), role: .cancel) {}
+        } message: { r in Text(L("Сейчас установлена \(Updater.current).\(r.notes.isEmpty ? "" : "\n\n" + String(r.notes.prefix(600)))")) }
         // Синхронизация с телевизором — только после настоящего возврата в приложение: Пункт управления, уведомления
         // и первый показ при запуске тоже дают .active, но ради них поиск приставки в сети (до 6 с) не запускается.
         .onChange(of: phase) {
@@ -82,7 +82,7 @@ struct RootView: View {
             }
             if let m = QA.value("--manga-open") {
                 let parts = m.split(separator: ":", maxSplits: 1).map(String.init)
-                if parts.count == 2, let source = MangaSource(rawValue: parts[0]) { store.tab = 4; MangaStore.shared.source = source; MangaStore.shared.path = [MangaItem(source: source, key: parts[1], title: "Манга")] }
+                if parts.count == 2, let source = MangaSource(rawValue: parts[0]) { store.tab = 4; MangaStore.shared.source = source; MangaStore.shared.path = [MangaItem(source: source, key: parts[1], title: L("Манга"))] }
             }
             if let id = QA.value("--open-id").flatMap(Int.init) { store.homePath = [.title(AnimeItem(["id": id]))] }
             if QA.has("--open-first") { Task { await store.loadShelf(Shelves.airing); if let f = store.shelves[Shelves.airing]?.first { store.homePath = [.title(f, resume: QA.has("--resume"))] } } }
@@ -155,7 +155,7 @@ struct ScoreChip: View {
         }.onAppear { shiki.want(item) }
     }
     static func color(_ v: Double) -> Color { v >= 8 ? Night.scoreHigh : v >= 6.5 ? Night.scoreMid : Night.scoreLow }
-    static func text(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+    static func text(_ v: Double) -> String { Lang.decimal(String(format: "%.1f", v)) }
     static func score(_ v: Double, _ label: String) -> some View {
         HStack(spacing: 2) {
             Text(label).font(.system(size: 9, weight: .heavy)).foregroundStyle(Night.muted)
@@ -191,14 +191,14 @@ struct ScoreBox: View {
 struct UHDBadge: View {
     var body: some View {
         Text("4K").font(.system(size: 10, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 5).padding(.vertical, 2)
-            .background(Night.accent, in: RoundedRectangle(cornerRadius: 5)).accessibilityLabel("Есть 4K")
+            .background(Night.accent, in: RoundedRectangle(cornerRadius: 5)).accessibilityLabel(L("Есть 4K"))
     }
 }
 struct ProgressLine: View {
     let value: Double
     var body: some View {
         GeometryReader { g in
-            ZStack(alignment: .leading) { Capsule().fill(Color.white.opacity(0.22)); Capsule().fill(Night.progress).frame(width: max(3, g.size.width * min(1, value))) }
+            ZStack(alignment: .leading) { Capsule().fill(Night.track); Capsule().fill(Night.progress).frame(width: max(3, g.size.width * min(1, value))) }
         }.frame(height: 3)
     }
 }
@@ -217,7 +217,7 @@ extension Color {
 extension ShikiRate {
     private static let marks: [String: (String, String)] = ["completed": ("#3fa043", "checkmark"), "watching": ("#6b5ce7", "play.fill"), "rewatching": ("#6b5ce7", "arrow.triangle.2.circlepath"),
                                                             "planned": ("#2f86d6", "clock"), "on_hold": ("#f0932b", "pause.fill"), "dropped": ("#e0453a", "xmark")]
-    var mark: StatusMark? { Self.marks[status].map { StatusMark(color: Color(hexString: $0.0) ?? .gray, icon: $0.1, title: "Шикимори: " + Self.statusTitle(status)) } }
+    var mark: StatusMark? { Self.marks[status].map { StatusMark(color: Color(hexString: $0.0) ?? .gray, icon: $0.1, title: L("Шикимори: ") + Self.statusTitle(status)) } }
 }
 struct StatusCorner: View {
     let mark: StatusMark
@@ -258,14 +258,14 @@ struct PosterCard: View {
             .overlay(alignment: .bottomTrailing) { if let mark { StatusCorner(mark: mark) } }
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if store.hasNew(item) { Text("Новая серия").font(.system(size: 10, weight: .bold)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.fresh, in: Capsule()) }
+                    if store.hasNew(item) { Text(L("Новая серия")).font(.system(size: 10, weight: .bold)).foregroundStyle(Night.onAccent).padding(.horizontal, 6).padding(.vertical, 3).background(Night.fresh, in: Capsule()) }
                     if let aired = scores.aired(item) { AiredBadge(text: aired) }
                 }.padding(6)
             }
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 4) {
                     if uhd.has(item) { UHDBadge() }
-                    if downloaded.ids.contains(item.id) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundStyle(.white, Night.bg.opacity(0.7)) }
+                    if downloaded.ids.contains(item.id) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundStyle(.white, Night.ink.opacity(0.7)) }
                 }.padding(6)
             }
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Night.stroke))
@@ -284,9 +284,9 @@ struct AiredBadge: View {
     let text: String
     var body: some View {
         Text(text).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 3).background(Night.bg.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 6).padding(.vertical, 3).background(Night.ink.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.18)))
-            .accessibilityLabel("Вышло серий: " + text.replacingOccurrences(of: " / ", with: " из ").replacingOccurrences(of: "?", with: "неизвестно"))
+            .accessibilityLabel(L("Вышло серий: ") + text.replacingOccurrences(of: " / ", with: L(" из ")).replacingOccurrences(of: "?", with: L("неизвестно")))
     }
 }
 struct ShelfRow<Content: View>: View {
@@ -298,7 +298,7 @@ struct ShelfRow<Content: View>: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
-                if let more { NavigationLink(value: more) { Text("Все").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.muted) } }
+                if let more { NavigationLink(value: more) { Text(L("Все")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.muted) } }
             }.padding(.horizontal, 18)
             // Отступ сверху и снизу — чтобы подложка цветной плитки (statusTile) не обрезалась.
             ScrollView(.horizontal, showsIndicators: false) { LazyHStack(alignment: .top, spacing: 12) { content }.padding(.horizontal, 18).padding(.vertical, 6) }.padding(.vertical, -6)
@@ -363,7 +363,7 @@ struct PosterGrid: View {
         CardGrid { cardWidth in
             ForEach(items) { item in
                 NavigationLink(value: Route.title(item)) { PosterCard(item: item, width: cardWidth) }.buttonStyle(.plain)
-                    .contextMenu { if let u = Shikimori.url(item) { Link(destination: u) { Label("Открыть на Шикимори", systemImage: "arrow.up.right") } } }
+                    .contextMenu { if let u = Shikimori.url(item) { Link(destination: u) { Label(L("Открыть на Шикимори"), systemImage: "arrow.up.right") } } }
                     .onAppear { if item.id == items.last?.id { onLast?() } }
             }
         }.padding(.horizontal, 18)
@@ -392,26 +392,26 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
                 HStack {
-                    Text("Аниме").font(.system(size: 24, weight: .heavy)).foregroundStyle(Night.text)
+                    Text(L("Аниме")).font(.system(size: 24, weight: .heavy)).foregroundStyle(Night.text)
                     Spacer()
                     Button { accounts = true } label: { Image(systemName: store.token.isEmpty ? "person.crop.circle.badge.plus" : "person.crop.circle.fill").font(.system(size: 26)).foregroundStyle(Night.text) }
-                        .accessibilityLabel("Аккаунты")
+                        .accessibilityLabel(L("Аккаунты"))
                 }.padding(.horizontal, 18)
                 Hero()
                 HStack(spacing: 10) {
-                    NavigationLink(value: Route.schedule) { Label("Расписание", systemImage: "calendar") }.buttonStyle(PillStyle())
-                    NavigationLink(value: Route.shelf(Shelves.airing)) { Label("Онгоинги", systemImage: "dot.radiowaves.left.and.right") }.buttonStyle(PillStyle())
+                    NavigationLink(value: Route.schedule) { Label(L("Расписание"), systemImage: "calendar") }.buttonStyle(PillStyle())
+                    NavigationLink(value: Route.shelf(Shelves.airing)) { Label(L("Онгоинги"), systemImage: "dot.radiowaves.left.and.right") }.buttonStyle(PillStyle())
                 }.padding(.horizontal, 18)
                 if !continueItems.isEmpty {
-                    ShelfRow(title: "Продолжить просмотр") {
+                    ShelfRow(title: L("Продолжить просмотр")) {
                         ForEach(continueItems) { item in
                             NavigationLink(value: Route.title(item)) { PosterCard(item: item, progress: max(0.02, store.fraction(store.lastEpisode(item))), caption: store.lastEpisodeTitle(item)) }.buttonStyle(.plain)
                         }
                     }
                 }
-                if !fresh.isEmpty { ShelfRow(title: "Новые серии в избранном") { ForEach(fresh) { item in NavigationLink(value: Route.title(item)) { PosterCard(item: item) }.buttonStyle(.plain) } } }
+                if !fresh.isEmpty { ShelfRow(title: L("Новые серии в избранном")) { ForEach(fresh) { item in NavigationLink(value: Route.title(item)) { PosterCard(item: item) }.buttonStyle(.plain) } } }
                 RemoteShelf(shelf: Shelves.airing)
-                if !store.favorites.isEmpty { ShelfRow(title: "Мой список") { ForEach(store.favorites.prefix(20)) { item in NavigationLink(value: Route.title(item)) { PosterCard(item: item) }.buttonStyle(.plain) } } }
+                if !store.favorites.isEmpty { ShelfRow(title: L("Мой список")) { ForEach(store.favorites.prefix(20)) { item in NavigationLink(value: Route.title(item)) { PosterCard(item: item) }.buttonStyle(.plain) } } }
                 ForEach(Shelves.home, id: \.self) { RemoteShelf(shelf: $0) }
             }.padding(.vertical, 12)
         }
@@ -433,10 +433,10 @@ struct Hero: View {
     var body: some View {
         if store.shelfErrors[Shelves.airing] != nil {
             VStack(spacing: 12) {
-                EmptyState(icon: "exclamationmark.circle", title: "Каталог Anime 365 недоступен", text: store.shelfErrors[Shelves.airing] ?? "")
+                EmptyState(icon: "exclamationmark.circle", title: L("Каталог Anime 365 недоступен"), text: store.shelfErrors[Shelves.airing] ?? "")
                 HStack(spacing: 10) {
-                    Button("Повторить") { Task { store.shelfErrors[Shelves.airing] = nil; await store.loadShelf(Shelves.airing) } }.buttonStyle(PillStyle(primary: true))
-                    Button("Мои загрузки") { store.tab = 3 }.buttonStyle(PillStyle())
+                    Button(L("Повторить")) { Task { store.shelfErrors[Shelves.airing] = nil; await store.loadShelf(Shelves.airing) } }.buttonStyle(PillStyle(primary: true))
+                    Button(L("Мои загрузки")) { store.tab = 3 }.buttonStyle(PillStyle())
                 }
             }.frame(maxWidth: .infinity)
         }
@@ -448,15 +448,15 @@ struct Hero: View {
 // Фильтры поиска. Без текста их применяет сервер; вместе с текстом он chips не учитывает, поэтому найденное отбираем здесь.
 struct SearchFilters: Hashable {
     struct Period: Hashable { let title: String; let from: Int; let to: Int }
-    static let statuses = [("1", "Онгоинг"), ("0", "Завершён")]
-    static let kinds = [("tv", "ТВ-сериал"), ("movie", "Фильм"), ("ona", "ONA"), ("ova", "OVA"), ("special", "Спецвыпуск")]
+    static let statuses = [("1", L("Онгоинг")), ("0", L("Завершён"))]
+    static let kinds = [("tv", L("ТВ-сериал")), ("movie", L("Фильм")), ("ona", "ONA"), ("ova", "OVA"), ("special", L("Спецвыпуск"))]
     static let seasons = ["Зима", "Весна", "Лето", "Осень"]
     static var thisYear: Int { Calendar(identifier: .gregorian).component(.year, from: Date()) }
     // С октября известен и зимний сезон следующего года.
     static var periods: [Period] {
         let last = thisYear + (Calendar(identifier: .gregorian).component(.month, from: Date()) >= 10 ? 1 : 0)
         return stride(from: last, through: 2010, by: -1).map { Period(title: "\($0)", from: $0, to: $0) }
-            + [Period(title: "2000-е", from: 2000, to: 2009), Period(title: "1990-е", from: 1990, to: 1999), Period(title: "До 1990", from: 1900, to: 1989)]
+            + [Period(title: L("2000-е"), from: 2000, to: 2009), Period(title: L("1990-е"), from: 1990, to: 1999), Period(title: L("До 1990"), from: 1900, to: 1989)]
     }
     var status: String?
     var kinds: Set<String> = []
@@ -482,7 +482,7 @@ struct SearchFilters: Hashable {
         let o = item.object
         if let status, (o["isAiring"] as? NSNumber)?.stringValue != status { return false }
         if !kinds.isEmpty, !kindCodes.contains(o["type"] as? String ?? "") { return false }
-        if let seasonYear { if item.season != seasonYear { return false } } else if let period, !(period.from...period.to).contains(item.year) { return false }
+        if let seasonYear { if o["season"] as? String != seasonYear { return false } } else if let period, !(period.from...period.to).contains(item.year) { return false }
         return genres.isSubset(of: Set(item.genres.map(\.id)))
     }
     struct Tag: Identifiable { let id: String; let title: String; let remove: (inout SearchFilters) -> Void }
@@ -490,12 +490,12 @@ struct SearchFilters: Hashable {
         var t: [Tag] = []
         if let status { t.append(Tag(id: "status", title: Self.statuses.first { $0.0 == status }?.1 ?? "") { $0.status = nil }) }
         for (code, title) in Self.kinds where kinds.contains(code) { t.append(Tag(id: code, title: title) { $0.kinds.remove(code) }) }
-        if let season { t.append(Tag(id: "season", title: season) { $0.season = nil }) }
+        if let season { t.append(Tag(id: "season", title: Lang.server(season)) { $0.season = nil }) }
         if let period { t.append(Tag(id: "period", title: period.title) { $0.period = nil; $0.season = nil }) }
         for g in Shelves.genres where genres.contains(g.id) { t.append(Tag(id: "g\(g.id)", title: g.title) { $0.genres.remove(g.id) }) }
         return t
     }
-    var title: String { let t = tags; return t.count == 1 ? t[0].title : "По фильтрам" }
+    var title: String { let t = tags; return t.count == 1 ? t[0].title : L("По фильтрам") }
 }
 
 struct FiltersSheet: View {
@@ -505,26 +505,26 @@ struct FiltersSheet: View {
     init(applied: Binding<SearchFilters>) { _applied = applied; _draft = State(initialValue: applied.wrappedValue) }
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Text("Фильтры").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button("Закрыть") { dismiss() }.buttonStyle(PillStyle()) }.padding(20)
+            HStack { Text(L("Фильтры")).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text); Spacer(); Button(L("Закрыть")) { dismiss() }.buttonStyle(PillStyle()) }.padding(20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    section("Статус") { ForEach(SearchFilters.statuses, id: \.0) { s in chip(s.1, draft.status == s.0) { draft.status = draft.status == s.0 ? nil : s.0 } } }
-                    section("Тип") { ForEach(SearchFilters.kinds, id: \.0) { k in chip(k.1, draft.kinds.contains(k.0)) { draft.kinds.formSymmetricDifference([k.0]) } } }
-                    section("Сезон") { ForEach(SearchFilters.seasons, id: \.self) { s in chip(s, draft.season == s) { draft.pick(season: s) } } }
+                    section(L("Статус")) { ForEach(SearchFilters.statuses, id: \.0) { s in chip(s.1, draft.status == s.0) { draft.status = draft.status == s.0 ? nil : s.0 } } }
+                    section(L("Тип")) { ForEach(SearchFilters.kinds, id: \.0) { k in chip(k.1, draft.kinds.contains(k.0)) { draft.kinds.formSymmetricDifference([k.0]) } } }
+                    section(L("Сезон")) { ForEach(SearchFilters.seasons, id: \.self) { s in chip(Lang.server(s), draft.season == s) { draft.pick(season: s) } } }
                     VStack(alignment: .leading, spacing: 10) {
-                        heading("Год").padding(.horizontal, 20)
+                        heading(L("Год")).padding(.horizontal, 20)
                         ScrollViewReader { proxy in
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) { ForEach(SearchFilters.periods, id: \.self) { p in chip(p.title, draft.period == p) { draft.pick(period: p) }.id(p) } }.padding(.horizontal, 20).padding(.vertical, 1)
                             }.onAppear { if let p = draft.period { proxy.scrollTo(p, anchor: .center) } }
                         }
                     }
-                    section("Жанры", note: "Если выбрать несколько, покажем аниме, где есть все сразу") { ForEach(Shelves.genres) { g in chip(g.title, draft.genres.contains(g.id)) { draft.genres.formSymmetricDifference([g.id]) } } }
+                    section(L("Жанры"), note: L("Если выбрать несколько, покажем аниме, где есть все сразу")) { ForEach(Shelves.genres) { g in chip(g.title, draft.genres.contains(g.id)) { draft.genres.formSymmetricDifference([g.id]) } } }
                 }.padding(.bottom, 20)
             }
             HStack(spacing: 10) {
-                Button("Сбросить") { draft = SearchFilters() }.buttonStyle(PillStyle()).disabled(!draft.isActive).opacity(draft.isActive ? 1 : 0.5)
-                Button { applied = draft; dismiss() } label: { Text("Показать").frame(maxWidth: .infinity) }.buttonStyle(PillStyle(primary: true))
+                Button(L("Сбросить")) { draft = SearchFilters() }.buttonStyle(PillStyle()).disabled(!draft.isActive).opacity(draft.isActive ? 1 : 0.5)
+                Button { applied = draft; dismiss() } label: { Text(L("Показать")).frame(maxWidth: .infinity) }.buttonStyle(PillStyle(primary: true))
             }.padding(.horizontal, 20).padding(.vertical, 12)
         }
         .background(NightBackground()).presentationDetents([.large])
@@ -561,45 +561,45 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Night.muted)
-                    TextField("", text: $query, prompt: Text("Аниме, манга, комиксы").foregroundStyle(Night.muted)).font(.system(size: 17)).foregroundStyle(Night.text)
+                    TextField("", text: $query, prompt: Text(L("Аниме, манга, комиксы")).foregroundStyle(Night.muted)).font(.system(size: 17)).foregroundStyle(Night.text)
                         .submitLabel(.search).autocorrectionDisabled().focused($focused)
-                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Night.muted) }.accessibilityLabel("Очистить") }
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Night.muted) }.accessibilityLabel(L("Очистить")) }
                 }
                 .padding(.horizontal, 14).frame(height: 50).background(Night.raised, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke)).padding(.horizontal, 18)
                 filterBar
                 if query.isEmpty {
                     Text(header).font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text).padding(.horizontal, 18)
-                    if !message.isEmpty { Text(message).foregroundStyle(Night.muted).padding(.horizontal, 18); Button("Повторить") { Task { await load(reset: true) } }.buttonStyle(PillStyle()).padding(.horizontal, 18) }
+                    if !message.isEmpty { Text(message).foregroundStyle(Night.muted).padding(.horizontal, 18); Button(L("Повторить")) { Task { await load(reset: true) } }.buttonStyle(PillStyle()).padding(.horizontal, 18) }
                     PosterGrid(items: items) { Task { await load(reset: false) } }
-                    if items.isEmpty && !busy && message.isEmpty && filters.isActive { EmptyState(icon: "line.3.horizontal.decrease.circle", title: "Ничего не нашлось", text: "Попробуйте убрать часть фильтров") }
+                    if items.isEmpty && !busy && message.isEmpty && filters.isActive { EmptyState(icon: "line.3.horizontal.decrease.circle", title: L("Ничего не нашлось"), text: L("Попробуйте убрать часть фильтров")) }
                     if busy { ProgressView().frame(maxWidth: .infinity).padding() }
                 } else {
                     // Общий поиск: аниме, манга MangaLib и комиксы Com-X — каждый своим рядом.
                     if busy || !items.isEmpty {
-                        ShelfRow(title: "Аниме") {
+                        ShelfRow(title: L("Аниме")) {
                             if busy && items.isEmpty { placeholders }
                             ForEach(items) { item in NavigationLink(value: Route.title(item)) { PosterCard(item: item) }.buttonStyle(.plain).onAppear { if item.id == items.last?.id { Task { await load(reset: false) } } } }
                         }
                     }
-                    if !message.isEmpty { Text(message).foregroundStyle(Night.muted).padding(.horizontal, 18); Button("Повторить") { Task { await load(reset: true) } }.buttonStyle(PillStyle()).padding(.horizontal, 18) }
+                    if !message.isEmpty { Text(message).foregroundStyle(Night.muted).padding(.horizontal, 18); Button(L("Повторить")) { Task { await load(reset: true) } }.buttonStyle(PillStyle()).padding(.horizontal, 18) }
                     ForEach(MangaSource.allCases) { src in
                         let list = manga.filter { $0.source == src }
                         if mangaBusy || !list.isEmpty {
-                            ShelfRow(title: src == .mangalib ? "Манга · MangaLib" : "Комиксы · Com-X") {
+                            ShelfRow(title: src == .mangalib ? L("Манга · MangaLib") : L("Комиксы · Com-X")) {
                                 if mangaBusy && list.isEmpty { placeholders }
                                 ForEach(list) { m in NavigationLink(value: m) { MangaCard(item: m) }.buttonStyle(.plain) }
                             }
                         }
                     }
-                    if items.isEmpty && manga.isEmpty && !busy && !mangaBusy && message.isEmpty { EmptyState(icon: "sparkle.magnifyingglass", title: "Ничего не нашлось", text: filters.isActive ? "Попробуйте другое название или уберите фильтры" : "Попробуйте другое название") }
+                    if items.isEmpty && manga.isEmpty && !busy && !mangaBusy && message.isEmpty { EmptyState(icon: "sparkle.magnifyingglass", title: L("Ничего не нашлось"), text: filters.isActive ? L("Попробуйте другое название или уберите фильтры") : L("Попробуйте другое название")) }
                 }
                 if !query.isEmpty, !busy, let url = Shikimori.search(query) {
-                    Link(destination: url) { Label("Найти «\(query)» на Шикимори", systemImage: "arrow.up.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.progress) }.padding(.horizontal, 18)
+                    Link(destination: url) { Label(L("Найти «\(query)» на Шикимори"), systemImage: "arrow.up.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.progress) }.padding(.horizontal, 18)
                 }
             }.padding(.vertical, 12)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Поиск").toolbarTitleDisplayMode(.inline)
+        .navigationTitle(L("Поиск")).toolbarTitleDisplayMode(.inline)
         .onChange(of: store.tab) { if store.tab == 5 && query.isEmpty && !filters.isActive { focused = true } }
         .onAppear {
             #if DEBUG
@@ -613,7 +613,7 @@ struct SearchView: View {
             if let link = Shikimori.link(query) { await open(link); return }
             do { try await Task.sleep(for: .milliseconds(450)); await searchManga() } catch {}
         }
-        .overlay { if opening { VStack(spacing: 10) { ProgressView().tint(Night.text); Text("Открываю ссылку Шикимори…").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text) }.padding(20).background(Night.raised.opacity(0.96), in: RoundedRectangle(cornerRadius: 16)) } }
+        .overlay { if opening { VStack(spacing: 10) { ProgressView().tint(Night.text); Text(L("Открываю ссылку Шикимори…")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text) }.padding(20).background(Night.raised.opacity(0.96), in: RoundedRectangle(cornerRadius: 16)) } }
     }
     // Оба источника параллельно; ошибки молча пропускаем — это дополнение к аниме, не основной результат.
     // Вставили ссылку Шикимори — сразу открываем это аниме или мангу; не нашлось у нас — ищем по названию.
@@ -625,7 +625,7 @@ struct SearchView: View {
             case .anime(let item)?: query = ""; store.searchPath.append(.title(item))
             case .manga(let m)?: query = ""; store.searchPath.append(.manga(m))
             case .title(let t)?: query = t
-            case nil: message = "Шикимори не знает такую страницу"
+            case nil: message = L("Шикимори не знает такую страницу")
             }
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
@@ -648,7 +648,7 @@ struct SearchView: View {
             HStack(spacing: 8) {
                 Button { focused = false; filtersOpen = true } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "slider.horizontal.3"); Text("Фильтры")
+                        Image(systemName: "slider.horizontal.3"); Text(L("Фильтры"))
                         if filters.isActive { Text("\(filters.tags.count)").monospacedDigit().foregroundStyle(Night.muted) }
                     }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text).padding(.horizontal, 14).frame(height: 36).background(Night.raised, in: Capsule()).overlay(Capsule().stroke(Night.stroke))
                 }.buttonStyle(.plain)
@@ -656,12 +656,12 @@ struct SearchView: View {
                     Button { tag.remove(&filters) } label: {
                         HStack(spacing: 6) { Text(tag.title); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
                             .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.onAccent).padding(.horizontal, 14).frame(height: 36).background(Night.accent, in: Capsule())
-                    }.buttonStyle(.plain).accessibilityLabel("Убрать фильтр «\(tag.title)»")
+                    }.buttonStyle(.plain).accessibilityLabel(L("Убрать фильтр «\(tag.title)»"))
                 }
             }.padding(.horizontal, 18).padding(.vertical, 1)
         }
     }
-    var header: String { filters.isActive ? filters.title : "Популярное сейчас" }
+    var header: String { filters.isActive ? filters.title : L("Популярное сейчас") }
     // С текстом ищем по названию и отбираем найденное сами: вместе с chips сервер текст не учитывает.
     var params: [String: String] {
         if !query.isEmpty, Shikimori.link(query) == nil { return filters.isActive ? ["query": query, "fields": AnimeStore.cardFields + ",type,isAiring"] : ["query": query] }
@@ -710,12 +710,12 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Picker("Раздел", selection: $section) { Text("Мой список").tag(0); Text("История").tag(1); if shiki.signedIn { Text("Шикимори").tag(2) } }.pickerStyle(.segmented).padding(.horizontal, 18)
+                Picker(L("Раздел"), selection: $section) { Text(L("Мой список")).tag(0); Text(L("История")).tag(1); if shiki.signedIn { Text(L("Шикимори")).tag(2) } }.pickerStyle(.segmented).padding(.horizontal, 18)
                 if section == 2 { ShikiListView() } else {
                 let items = section == 0 ? store.favorites : store.history
                 if items.isEmpty {
-                    EmptyState(icon: section == 0 ? "heart" : "clock", title: section == 0 ? "Список пуст" : "Вы ещё ничего не смотрели",
-                               text: section == 0 ? "Нажмите «Мой список» на странице аниме — оно появится здесь и на телевизоре" : "Начатые серии появятся здесь и на полке «Продолжить просмотр»")
+                    EmptyState(icon: section == 0 ? "heart" : "clock", title: section == 0 ? L("Список пуст") : L("Вы ещё ничего не смотрели"),
+                               text: section == 0 ? L("Нажмите «Мой список» на странице аниме — оно появится здесь и на телевизоре") : L("Начатые серии появятся здесь и на полке «Продолжить просмотр»"))
                 } else { PosterGrid(items: items) }
                 }
             }.padding(.vertical, 12)
@@ -727,7 +727,7 @@ struct LibraryView: View {
             if QA.has("--shiki-demo") && QA.value("--tab") == "2" { section = 2 }
             #endif
         }
-        .navigationTitle("Моё").toolbarTitleDisplayMode(.inline)
+        .navigationTitle(L("Моё")).toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -763,14 +763,14 @@ struct ShikiRateRow: View {
             let r = shiki.rate(item), score = r?.score ?? 0
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(score > 0 ? "Моя оценка · \(score)" : "Моя оценка").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                    Text(score > 0 ? L("Моя оценка · \(score)") : L("Моя оценка")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                     if busy { ProgressView().controlSize(.small) }
                     Spacer()
                     Menu {
                         ForEach(ShikiRate.statuses, id: \.0) { s in Button { change { await shiki.setStatus(s.0, for: item) } } label: { if r?.status == s.0 { Label(s.1, systemImage: "checkmark") } else { Text(s.1) } } }
-                        if r != nil { Divider(); Button(role: .destructive) { change { await shiki.removeRate(item) } } label: { Label("Убрать из списка", systemImage: "xmark.circle") } }
+                        if r != nil { Divider(); Button(role: .destructive) { change { await shiki.removeRate(item) } } label: { Label(L("Убрать из списка"), systemImage: "xmark.circle") } }
                     } label: {
-                        HStack(spacing: 4) { Text(r.map { ShikiRate.statusTitle($0.status) + ($0.episodes > 0 && $0.status != "completed" ? " · \($0.episodes) сер." : "") } ?? "Не в списке"); Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)) }
+                        HStack(spacing: 4) { Text(r.map { ShikiRate.statusTitle($0.status) + ($0.episodes > 0 && $0.status != "completed" ? L(" · \($0.episodes) сер.") : "") } ?? L("Не в списке")); Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)) }
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.progress)
                     }
                 }
@@ -779,7 +779,7 @@ struct ShikiRateRow: View {
                         Button { change { await shiki.setScore(score == n ? 0 : n, for: item, watched: watched) } } label: {
                             Image(systemName: n <= score ? "star.fill" : "star").font(.system(size: 19)).foregroundStyle(n <= score ? Color.yellow : Night.muted)
                                 .frame(maxWidth: .infinity, minHeight: 34).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("Оценка \(n)")
+                        }.buttonStyle(.plain).accessibilityLabel(L("Оценка \(n)"))
                     }
                 }
                 if !shiki.message.isEmpty { Text(shiki.message).font(.system(size: 12)).foregroundStyle(Night.fresh) }
@@ -791,7 +791,7 @@ struct ShikiRateRow: View {
             Button { connect = true } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "star.bubble").font(.system(size: 15))
-                    Text("Оценить и отмечать просмотренное на Шикимори").font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.leading)
+                    Text(L("Оценить и отмечать просмотренное на Шикимори")).font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
                 }.foregroundStyle(Night.text).padding(.horizontal, 14).padding(.vertical, 12)
@@ -813,7 +813,7 @@ struct ShikiListView: View {
         VStack(alignment: .leading, spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Button { filter = "all" } label: { Chip(title: "Все · \(all.count)", selected: filter == "all") }.buttonStyle(.plain)
+                    Button { filter = "all" } label: { Chip(title: L("Все · \(all.count)"), selected: filter == "all") }.buttonStyle(.plain)
                     ForEach(ShikiRate.statuses, id: \.0) { s in
                         let n = all.filter { $0.status == s.0 }.count
                         if n > 0 { Button { filter = s.0 } label: { Chip(title: "\(s.1) · \(n)", selected: filter == s.0) }.buttonStyle(.plain) }
@@ -822,7 +822,7 @@ struct ShikiListView: View {
             }
             if shiki.loading && all.isEmpty { ProgressView().frame(maxWidth: .infinity).padding() }
             if !shiki.message.isEmpty { Text(shiki.message).font(.system(size: 13)).foregroundStyle(Night.fresh).padding(.horizontal, 18) }
-            if !shiki.loading && all.isEmpty { EmptyState(icon: "star", title: "Список на Шикимори пуст", text: "Поставьте оценку на странице аниме или досмотрите серию — оно появится здесь") }
+            if !shiki.loading && all.isEmpty { EmptyState(icon: "star", title: L("Список на Шикимори пуст"), text: L("Поставьте оценку на странице аниме или досмотрите серию — оно появится здесь")) }
             LazyVStack(spacing: 10) {
                 ForEach(shown) { r in
                     NavigationLink { ShikiOpenView(rate: r) } label: {
@@ -830,12 +830,12 @@ struct ShikiListView: View {
                             CachedPoster(url: r.poster, fill: true).frame(width: 52, height: 78).clipShape(RoundedRectangle(cornerRadius: 8))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(r.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(2).multilineTextAlignment(.leading)
-                                Text(ShikiRate.statusTitle(r.status) + (r.episodes > 0 ? " · \(r.episodes)" + (r.total > 0 ? " из \(r.total)" : "") + " сер." : "")).font(.system(size: 13)).foregroundStyle(Night.muted)
+                                Text(ShikiRate.statusTitle(r.status) + (r.episodes > 0 ? " · \(r.episodes)" + (r.total > 0 ? L(" из \(r.total)") : "") + L(" сер.") : "")).font(.system(size: 13)).foregroundStyle(Night.muted)
                                 if r.siteScore > 0 { ScoreChip.score(r.siteScore, "Shiki") }
                             }
                             Spacer(minLength: 0)
                             if r.score > 0 {
-                                VStack(spacing: 0) { Text("\(r.score)").font(.system(size: 20, weight: .bold)).foregroundStyle(Color.yellow); Text("моя").font(.system(size: 10)).foregroundStyle(Night.muted) }
+                                VStack(spacing: 0) { Text("\(r.score)").font(.system(size: 20, weight: .bold)).foregroundStyle(Color.yellow); Text(L("моя")).font(.system(size: 10)).foregroundStyle(Night.muted) }
                             }
                         }.padding(10).background(Night.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                     }.buttonStyle(.plain)
@@ -857,8 +857,8 @@ struct ShikiOpenView: View {
             if let item { TitleView(item: item) }
             else if failed {
                 VStack(spacing: 14) {
-                    EmptyState(icon: "questionmark.folder", title: "Нет на Anime 365", text: "«\(rate.title)» не нашлось в каталоге")
-                    if let u = URL(string: Shikimori.site + "/animes/\(rate.malId)") { Link("Открыть на Шикимори", destination: u).buttonStyle(PillStyle()) }
+                    EmptyState(icon: "questionmark.folder", title: L("Нет на Anime 365"), text: L("«\(rate.title)» не нашлось в каталоге"))
+                    if let u = URL(string: Shikimori.site + "/animes/\(rate.malId)") { Link(L("Открыть на Шикимори"), destination: u).buttonStyle(PillStyle()) }
                 }
             } else { ProgressView() }
         }
@@ -896,19 +896,19 @@ struct ScheduleView: View {
                     }
                 } header: { Text(title(day.weekday, i)).font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text).textCase(nil) }
             }
-            Text("Дни посчитаны по выходу последних серий на Anime 365 — перевод может появиться чуть позже.").font(.system(size: 12)).foregroundStyle(Night.muted).listRowBackground(Color.clear)
+            Text(L("Дни посчитаны по выходу последних серий на Anime 365 — перевод может появиться чуть позже.")).font(.system(size: 12)).foregroundStyle(Night.muted).listRowBackground(Color.clear)
         }
         .scrollContentBackground(.hidden)
-        .navigationTitle("Расписание").toolbarTitleDisplayMode(.inline)
+        .navigationTitle(L("Расписание")).toolbarTitleDisplayMode(.inline)
         .task { do { days = try await store.schedule() } catch { message = error.localizedDescription } }
     }
-    static let day: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ru_RU"); f.dateFormat = "d MMMM, HH:mm"; return f }()
+    static let day: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "d MMMM, HH:mm"; return f }()
     func title(_ weekday: Int, _ index: Int) -> String {
         let name = Calendar(identifier: .gregorian).standaloneWeekdaySymbols(ru: true)[weekday - 1]
-        return index == 0 && weekday == Calendar.current.component(.weekday, from: Date()) ? "Сегодня · \(name)" : name.capitalized
+        return index == 0 && weekday == Calendar.current.component(.weekday, from: Date()) ? L("Сегодня · \(name)") : name.capitalized
     }
 }
-extension Calendar { func standaloneWeekdaySymbols(ru: Bool) -> [String] { var c = self; c.locale = Locale(identifier: "ru_RU"); return c.standaloneWeekdaySymbols } }
+extension Calendar { func standaloneWeekdaySymbols(ru: Bool) -> [String] { var c = self; c.locale = Lang.locale; return c.standaloneWeekdaySymbols } }
 
 // MARK: Загрузки
 
@@ -926,10 +926,10 @@ struct DownloadsView: View {
         List {
             if !downloads.missing.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("В аккаунте Yoru есть загрузки, которых нет на этом устройстве: \(downloads.missing.count) \(plural(downloads.missing.count)).").font(.system(size: 14)).foregroundStyle(Night.text)
+                    Text(L("В аккаунте Yoru есть загрузки, которых нет на этом устройстве: \(downloads.missing.count) \(plural(downloads.missing.count)).")).font(.system(size: 14)).foregroundStyle(Night.text)
                     HStack {
-                        Button("Восстановить загрузки (\(downloads.missing.count))") { downloads.restore(store: store) }.buttonStyle(PillStyle(primary: true))
-                        Button("Скрыть") { downloads.hideMissing() }.buttonStyle(PillStyle())
+                        Button(L("Восстановить загрузки (\(downloads.missing.count))")) { downloads.restore(store: store) }.buttonStyle(PillStyle(primary: true))
+                        Button(L("Скрыть")) { downloads.hideMissing() }.buttonStyle(PillStyle())
                     }
                 }.padding(.vertical, 6).listRowBackground(Night.surface.opacity(0.6))
             }
@@ -937,23 +937,23 @@ struct DownloadsView: View {
             if running > 0 {
                 HStack(spacing: 10) {
                     ProgressView().tint(Night.progress)
-                    Text("Качается: \(running) \(plural(running))").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                    Text(L("Качается: \(running) \(plural(running))")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                     Spacer()
                     if downloads.totalRate > 1024 { Text(DownloadCenter.speed(downloads.totalRate)).font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(Night.progress) }
                 }.listRowBackground(Night.surface.opacity(0.6))
             }
             if downloads.items.isEmpty && downloads.missing.isEmpty {
                 VStack(spacing: 14) {
-                    EmptyState(icon: "arrow.down.circle", title: "Здесь будут ваши загрузки", text: "Нажмите ↓ рядом с серией, чтобы смотреть её без интернета — в дороге, в самолёте, где угодно")
-                    Button("Найти, что скачать") { store.tab = 0 }.buttonStyle(PillStyle(primary: true))
+                    EmptyState(icon: "arrow.down.circle", title: L("Здесь будут ваши загрузки"), text: L("Нажмите ↓ рядом с серией, чтобы смотреть её без интернета — в дороге, в самолёте, где угодно"))
+                    Button(L("Найти, что скачать")) { store.tab = 0 }.buttonStyle(PillStyle(primary: true))
                 }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
             ForEach(groups, id: \.0.id) { item, list in
                 Section {
                     ForEach(list) { d in
                         Button { play(d, in: list) } label: { DownloadRow(d: d) }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(role: .destructive) { downloads.remove(d.id) } label: { Label("Удалить", systemImage: "trash") }.tint(.red) }
-                            .contextMenu { if d.state == .failed { Button("Повторить", systemImage: "arrow.clockwise") { downloads.retry(d.id, store: store) } }; Button("Удалить", systemImage: "trash", role: .destructive) { downloads.remove(d.id) } }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(role: .destructive) { downloads.remove(d.id) } label: { Label(L("Удалить"), systemImage: "trash") }.tint(.red) }
+                            .contextMenu { if d.state == .failed { Button(L("Повторить"), systemImage: "arrow.clockwise") { downloads.retry(d.id, store: store) } }; Button(L("Удалить"), systemImage: "trash", role: .destructive) { downloads.remove(d.id) } }
                             .listRowBackground(Night.surface.opacity(0.6))
                     }
                 } header: {
@@ -970,15 +970,15 @@ struct DownloadsView: View {
                 }
             }
             Section {
-                Picker("Качество", selection: $downloads.quality) { Text("Наилучшее").tag(DownloadCenter.best); Text("1080p").tag(1080); Text("720p").tag(720); Text("480p").tag(480) }
-                Toggle("Только по Wi‑Fi", isOn: $downloads.wifiOnly)
-                Toggle("Удалять просмотренные", isOn: $downloads.autoDelete)
-            } header: { Text("Настройки загрузок").textCase(nil) } footer: {
-                Text("Занято \(DownloadCenter.size(downloads.usedBytes)) · свободно \(DownloadCenter.size(downloads.freeBytes)). Серии хранятся внутри приложения и удаляются вместе с ним.")
+                Picker(L("Качество"), selection: $downloads.quality) { Text(L("Наилучшее")).tag(DownloadCenter.best); Text("1080p").tag(1080); Text("720p").tag(720); Text("480p").tag(480) }
+                Toggle(L("Только по Wi‑Fi"), isOn: $downloads.wifiOnly)
+                Toggle(L("Удалять просмотренные"), isOn: $downloads.autoDelete)
+            } header: { Text(L("Настройки загрузок")).textCase(nil) } footer: {
+                Text(L("Занято \(DownloadCenter.size(downloads.usedBytes)) · свободно \(DownloadCenter.size(downloads.freeBytes)). Серии хранятся внутри приложения и удаляются вместе с ним."))
             }.listRowBackground(Night.surface.opacity(0.6))
         }
         .scrollContentBackground(.hidden)
-        .navigationTitle("Загрузки").toolbarTitleDisplayMode(.inline)
+        .navigationTitle(L("Загрузки")).toolbarTitleDisplayMode(.inline)
         // Пометки серий, которых ещё нет или которые устарели (без сети остаются прежние).
         .task { for (item, _) in groups { await Fillers.shared.load(item) } }
         .fullScreenCover(item: $playback, onDismiss: runUpNext) { value in NativePlayerView(playback: value) { done, next in finished(value, done: done, next: next) }.ignoresSafeArea() }
@@ -988,7 +988,7 @@ struct DownloadsView: View {
             #endif
         }
     }
-    func plural(_ n: Int) -> String { n % 10 == 1 && n % 100 != 11 ? "серия" : (2...4).contains(n % 10) && !(12...14).contains(n % 100) ? "серии" : "серий" }
+    func plural(_ n: Int) -> String { Lang.english ? L(n == 1 ? "серия" : "серии") : n % 10 == 1 && n % 100 != 11 ? L("серия") : (2...4).contains(n % 10) && !(12...14).contains(n % 100) ? L("серии") : L("серий") }
     func play(_ d: DownloadItem, in list: [DownloadItem]) {
         guard d.state == .done else { if d.state == .failed { downloads.retry(d.id, store: store) }; return }
         let next = list.first { $0.episodeNumber > d.episodeNumber && $0.state == .done }
@@ -1030,7 +1030,7 @@ struct DownloadRow: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(d.episodeTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(seen ? Night.muted : Night.text)
+                Text(Lang.server(d.episodeTitle)).font(.system(size: 15, weight: .semibold)).foregroundStyle(seen ? Night.muted : Night.text)
                 let m = marks
                 if m.tag != nil || m.rating != nil { HStack(spacing: 6) { EpisodeMarks(tag: m.tag, rating: m.rating) } }
                 Text(status).font(.system(size: 12)).foregroundStyle(d.state == .failed ? Night.danger : Night.muted).lineLimit(1)
@@ -1041,18 +1041,18 @@ struct DownloadRow: View {
     }
     var status: String {
         switch d.state {
-        case .done: return (seen ? "Просмотрено · " : "") + "\(DownloadCenter.label(d.height)) · \(DownloadCenter.size(d.total)) · \(d.translationTitle)"
-        case .failed: return (d.error ?? "Ошибка") + " · нажмите, чтобы повторить"
+        case .done: return (seen ? L("Просмотрено · ") : "") + "\(DownloadCenter.label(d.height)) · \(DownloadCenter.size(d.total)) · \(d.translationTitle)"
+        case .failed: return (d.error ?? L("Ошибка")) + L(" · нажмите, чтобы повторить")
         default:
-            guard d.total > 0 else { return d.state == .queued ? (d.error ?? "В очереди") : "Подготовка…" }
+            guard d.total > 0 else { return d.state == .queued ? (d.error ?? L("В очереди")) : L("Подготовка…") }
             let rate = downloads.rate(d.id)
-            return "\(Int(d.progress * 100))% · \(DownloadCenter.size(d.bytes)) из \(DownloadCenter.size(d.total))" + (rate > 1024 ? " · \(DownloadCenter.speed(rate))" : "")
+            return L("\(Int(d.progress * 100))% · \(DownloadCenter.size(d.bytes)) из \(DownloadCenter.size(d.total))") + (rate > 1024 ? " · \(DownloadCenter.speed(rate))" : "")
         }
     }
 }
 struct ProgressRing: View {
     let value: Double
-    var body: some View { ZStack { Circle().stroke(Color.white.opacity(0.2), lineWidth: 3); Circle().trim(from: 0, to: max(0.03, value)).stroke(Night.progress, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) } }
+    var body: some View { ZStack { Circle().stroke(Night.track, lineWidth: 3); Circle().trim(from: 0, to: max(0.03, value)).stroke(Night.progress, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) } }
 }
 
 // MARK: Страница аниме
@@ -1108,7 +1108,7 @@ struct DetailView: View {
                 if !summary.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(summary).font(.system(size: 14)).foregroundStyle(Night.text.opacity(0.9)).lineLimit(expanded ? nil : 3)
-                        Button(expanded ? "Свернуть" : "Ещё") { withAnimation { expanded.toggle() } }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.muted)
+                        Button(expanded ? L("Свернуть") : L("Ещё")) { withAnimation { expanded.toggle() } }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.muted)
                     }.padding(.horizontal, 18)
                 }
                 if !shown.genres.isEmpty {
@@ -1116,14 +1116,14 @@ struct DetailView: View {
                 }
                 if !seasons.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Сезоны").font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text).padding(.horizontal, 18)
+                        Text(L("Сезоны")).font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text).padding(.horizontal, 18)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) { ForEach(seasons) { s in Button { if !s.current { switchSeason(s.item) } } label: { Chip(title: s.label, selected: s.current) }.buttonStyle(.plain).accessibilityLabel(s.item.title) } }.padding(.horizontal, 18)
                         }
                     }
                 }
                 episodeList
-                if let g = shown.genres.first { RemoteShelf(shelf: Shelf(title: "Похожие", params: ["genres": shown.genres.prefix(2).map { "\($0.id)" }.joined(separator: ",")]), exclude: item.id).id(g.id) }
+                if let g = shown.genres.first { RemoteShelf(shelf: Shelf(title: L("Похожие"), params: ["genres": shown.genres.prefix(2).map { "\($0.id)" }.joined(separator: ",")]), exclude: item.id).id(g.id) }
             }.padding(.bottom, 24)
         }
         .ignoresSafeArea(edges: .top)
@@ -1160,13 +1160,14 @@ struct DetailView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Night.stroke)).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
                 VStack(alignment: .leading, spacing: 7) {
                     Text(shown.title).font(.system(size: Metrics.regular(sizeClass) ? 30 : 22, weight: .heavy)).foregroundStyle(Night.text).lineLimit(4).minimumScaleFactor(0.8)
+                    if !shown.original.isEmpty, shown.original != shown.title { Text(shown.original).font(.system(size: 14)).foregroundStyle(Night.muted).lineLimit(2).textSelection(.enabled) }
                     HStack(spacing: 8) {
                         if let s = shiki.score(shown), s > 0 { ScoreBox(label: "Shikimori", value: s) }
                         if let v = imdb.value(shown.malId) { ScoreBox(label: "IMDb", value: v) }
                         if uhd { UHDBadge() }
                     }
                     Text([shown.kind, shown.year > 0 ? "\(shown.year)" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.muted)
-                    if !shown.season.isEmpty || !episodes.isEmpty { Text([shown.season, episodes.isEmpty ? "" : "\(Episode.regular(episodes).count) эп."].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.muted) }
+                    if !shown.season.isEmpty || !episodes.isEmpty { Text([shown.season, episodes.isEmpty ? "" : L("\(Episode.regular(episodes).count) эп.")].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Night.muted) }
                 }
             }.padding(.horizontal, 18)
         }.frame(height: 330)
@@ -1176,11 +1177,11 @@ struct DetailView: View {
         if let url = Shikimori.url(shown) {
             Link(destination: url) {
                 HStack(spacing: 8) {
-                    Text("Открыть на Шикимори").foregroundStyle(Night.text)
+                    Text(L("Открыть на Шикимори")).foregroundStyle(Night.text)
                     Spacer(minLength: 4)
                     Image(systemName: "arrow.up.right").foregroundStyle(Night.muted)
                 }.font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 40).background(Night.raised, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Night.stroke))
-            }.accessibilityLabel("Открыть на Шикимори")
+            }.accessibilityLabel(L("Открыть на Шикимори"))
         }
     }
     // Есть ли 4K: смотрим переводы последней вышедшей серии (новые обычно выходят в лучшем качестве). Ответ кэшируется на сутки.
@@ -1211,13 +1212,13 @@ struct DetailView: View {
                         Image(systemName: "captions.bubble").foregroundStyle(Night.muted)
                         Text(label).foregroundStyle(Night.text).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text("Сменить").foregroundStyle(Night.progress)
+                        Text(L("Сменить")).foregroundStyle(Night.progress)
                     }.font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity)
-                }.buttonStyle(PillStyle()).disabled(episodes.isEmpty).accessibilityLabel("Перевод: \(label). Сменить")
+                }.buttonStyle(PillStyle()).disabled(episodes.isEmpty).accessibilityLabel(L("Перевод: \(label). Сменить"))
             }
             HStack(spacing: 10) {
-                Button { store.favorite(item) } label: { Label(favorite ? "В списке" : "Мой список", systemImage: favorite ? "checkmark" : "plus").frame(maxWidth: .infinity) }.buttonStyle(PillStyle())
-                Button { downloadAll() } label: { Label(downloadedCount > 0 ? "Скачано \(downloadedCount)" : "Скачать все", systemImage: downloadedCount == episodes.count && !episodes.isEmpty ? "checkmark.circle" : "arrow.down.circle").frame(maxWidth: .infinity) }
+                Button { store.favorite(item) } label: { Label(favorite ? L("В списке") : L("Мой список"), systemImage: favorite ? "checkmark" : "plus").frame(maxWidth: .infinity) }.buttonStyle(PillStyle())
+                Button { downloadAll() } label: { Label(downloadedCount > 0 ? L("Скачано \(downloadedCount)") : L("Скачать все"), systemImage: downloadedCount == episodes.count && !episodes.isEmpty ? "checkmark.circle" : "arrow.down.circle").frame(maxWidth: .infinity) }
                     .buttonStyle(PillStyle()).disabled(episodes.isEmpty)
             }
         }
@@ -1226,25 +1227,25 @@ struct DetailView: View {
     var rememberedLabel: String? {
         let parts = store.rememberedTranslation(item).split(separator: "|", maxSplits: 1).map(String.init)
         guard let kind = parts.first, !kind.isEmpty else { return nil }
-        let group = Translation.groups[kind] ?? (kind.hasPrefix("sub") ? "Субтитры" : kind.hasPrefix("voice") ? "Озвучка" : "Оригинал")
+        let group = Translation.groups[kind] ?? (kind.hasPrefix("sub") ? L("Субтитры") : kind.hasPrefix("voice") ? L("Озвучка") : L("Оригинал"))
         let authors = (parts.count > 1 ? parts[1] : "").trimmingCharacters(in: CharacterSet(charactersIn: " -–"))
         return authors.isEmpty || authors == "Original" ? group : "\(group) · \(authors)"
     }
     var downloadedCount: Int { episodes.filter { downloads.item($0.id) != nil }.count }
     var primaryTitle: String {
-        guard let e = resume else { return busy ? "Загрузка серий…" : "Нет серий" }
-        let last = store.lastEpisode(item); if last == 0 || (last != e.id && !store.isDone(last)) { return "Смотреть · \(e.title)" }
-        return store.isDone(e.id) ? "Пересмотреть · \(e.title)" : "Продолжить · \(e.title)"
+        guard let e = resume else { return busy ? L("Загрузка серий…") : L("Нет серий") }
+        let last = store.lastEpisode(item); if last == 0 || (last != e.id && !store.isDone(last)) { return L("Смотреть · \(e.title)") }
+        return store.isDone(e.id) ? L("Пересмотреть · \(e.title)") : L("Продолжить · \(e.title)")
     }
     var episodeList: some View {
         VStack(alignment: .leading, spacing: 8) {
             let regular = Episode.regular(episodes)
-            Text(regular.isEmpty ? "Серии" : "Серии · \(regular.count)").font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text)
+            Text(regular.isEmpty ? L("Серии") : L("Серии · \(regular.count)")).font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text)
             if busy && episodes.isEmpty { ProgressView().frame(maxWidth: .infinity).padding() }
-            if !busy && episodes.isEmpty { Button("Повторить") { Task { await load() } }.buttonStyle(PillStyle()) }
+            if !busy && episodes.isEmpty { Button(L("Повторить")) { Task { await load() } }.buttonStyle(PillStyle()) }
             // Трейлеры и спецвыпуски — отдельным блоком после серий.
             LazyVStack(alignment: .leading, spacing: 6) { ForEach(episodes) { ep in
-                if !regular.isEmpty, !regular.contains(ep.id), ep.id == episodes.first(where: { !regular.contains($0.id) })?.id { Text("Трейлеры и спецвыпуски").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.text).padding(.top, 10) }
+                if !regular.isEmpty, !regular.contains(ep.id), ep.id == episodes.first(where: { !regular.contains($0.id) })?.id { Text(L("Трейлеры и спецвыпуски")).font(.system(size: 17, weight: .bold)).foregroundStyle(Night.text).padding(.top, 10) }
                 EpisodeRow(ep: ep, current: ep.id == resume?.id && store.lastEpisode(item) != 0, loading: pending == ep.id, tag: regular.contains(ep.id) ? fillers.tag(shown.malId, ep.number) : nil, rating: regular.contains(ep.id) ? fillers.rating(shown.malId, ep.number) : nil, open: { start(ep) }, download: { downloadTapped(ep) }, pick: { choose(ep, pick: true) }) } }
         }.padding(.horizontal, 18)
     }
@@ -1254,7 +1255,7 @@ struct DetailView: View {
         do {
             let (detailed, list) = try await store.details(item); full = detailed; episodes = list; store.seen(item, count: list.count)
             markAlmostWatched(list)
-            status = list.isEmpty ? "На сайте пока нет серий этого аниме" : ""
+            status = list.isEmpty ? L("На сайте пока нет серий этого аниме") : ""
         } catch { status = error.localizedDescription }
         busy = false
         Task { await checkUHD() }
@@ -1277,11 +1278,11 @@ struct DetailView: View {
         let direct = !pick && (auto || !remembered.isEmpty)
         Task {
             pending = ep.id; defer { pending = nil }
-            translations = []; status = direct ? "\(ep.title) — загрузка переводов…" : ""; working = direct
+            translations = []; status = direct ? L("\(ep.title) — загрузка переводов…") : ""; working = direct
             if !direct { chooser = Chooser(episode: ep, download: download, all: all) }
             do {
                 translations = try await store.translations(ep, for: item)
-                status = translations.isEmpty ? "Нет доступных переводов" : ""
+                status = translations.isEmpty ? L("Нет доступных переводов") : ""
                 if direct, !remembered.isEmpty, let t = translations.first(where: { $0.signature == remembered }) {
                     if download { await self.download(t, ep, all: all) } else { await play(t, ep) }
                 } else if direct { working = false; chooser = Chooser(episode: ep, download: download, all: all) }
@@ -1291,7 +1292,7 @@ struct DetailView: View {
     }
     func play(_ t: Translation, _ ep: Episode) async {
         guard !store.token.isEmpty else { login = true; return }
-        status = "Подготовка видео и субтитров…"; working = true; pending = ep.id
+        status = L("Подготовка видео и субтитров…"); working = true; pending = ep.id
         defer { working = false; pending = nil }
         do {
             var value = try await store.playback(t, ep, item); value.hasNext = next(after: ep.id) != nil
@@ -1334,18 +1335,18 @@ struct DetailView: View {
         chooser = nil; working = true; pending = ep.id
         defer { working = false; pending = nil }
         do {
-            status = "Ставлю в очередь: \(ep.title)…"
+            status = L("Ставлю в очередь: \(ep.title)…")
             try await downloads.enqueue(t, ep, item, store: store)
             if all {
                 // Остальные серии — тем же переводом (у каждой серии свои id переводов, совпадают команда и тип).
                 let rest = episodes.filter { downloads.item($0.id) == nil }
                 for (n, e) in rest.enumerated() {
-                    status = "Ставлю в очередь: \(n + 1) из \(rest.count)…"
+                    status = L("Ставлю в очередь: \(n + 1) из \(rest.count)…")
                     guard let list = try? await store.translations(e, for: item), let match = list.first(where: { $0.signature == t.signature }) ?? list.first(where: { $0.kind == t.kind }) else { continue }
                     try? await downloads.enqueue(match, e, item, store: store)
                 }
             }
-            status = "Загрузка идёт — следите во вкладке «Загрузки»"
+            status = L("Загрузка идёт — следите во вкладке «Загрузки»")
         } catch { status = error.localizedDescription }
     }
 }
@@ -1354,8 +1355,8 @@ struct EpisodeMarks: View {
     let tag: String?
     let rating: Double?
     var body: some View {
-        if let tag { Text(tag).font(.system(size: 11, weight: .bold)).foregroundStyle(tag == "Филлер" ? Color(red: 1, green: 0.77, blue: 0.42) : Color(red: 0.67, green: 0.73, blue: 1)).padding(.horizontal, 6).padding(.vertical, 1).background((tag == "Филлер" ? Color(red: 1, green: 0.72, blue: 0.3) : Color(red: 0.59, green: 0.67, blue: 1)).opacity(0.16), in: RoundedRectangle(cornerRadius: 6)) }
-        if let rating { Text("★ " + ScoreChip.text(rating)).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(ScoreChip.color(rating)).accessibilityLabel("Оценка серии " + ScoreChip.text(rating)) }
+        if let tag { Text(tag).font(.system(size: 11, weight: .bold)).foregroundStyle(tag == L("Филлер") ? Color(red: 1, green: 0.77, blue: 0.42) : Color(red: 0.67, green: 0.73, blue: 1)).padding(.horizontal, 6).padding(.vertical, 1).background((tag == L("Филлер") ? Color(red: 1, green: 0.72, blue: 0.3) : Color(red: 0.59, green: 0.67, blue: 1)).opacity(0.16), in: RoundedRectangle(cornerRadius: 6)) }
+        if let rating { Text("★ " + ScoreChip.text(rating)).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(ScoreChip.color(rating)).accessibilityLabel(L("Оценка серии ") + ScoreChip.text(rating)) }
     }
 }
 struct EpisodeRow: View {
@@ -1393,7 +1394,7 @@ struct EpisodeRow: View {
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            .contextMenu { if let pick { Button("Выбрать перевод", systemImage: "captions.bubble", action: pick) } }
+            .contextMenu { if let pick { Button(L("Выбрать перевод"), systemImage: "captions.bubble", action: pick) } }
             Button(action: download) {
                 Group {
                     switch d?.state {
@@ -1405,8 +1406,8 @@ struct EpisodeRow: View {
                 }.font(.system(size: 22)).frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(d == nil ? "Скачать \(ep.title)" : d?.state == .done ? "Скачано" : "Загрузка")
-            .contextMenu { if d != nil { Button("Удалить загрузку", systemImage: "trash", role: .destructive) { downloads.remove(ep.id) } } }
+            .accessibilityLabel(d == nil ? L("Скачать \(ep.title)") : d?.state == .done ? L("Скачано") : L("Загрузка"))
+            .contextMenu { if d != nil { Button(L("Удалить загрузку"), systemImage: "trash", role: .destructive) { downloads.remove(ep.id) } } }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(current ? Night.surface : Night.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
@@ -1414,12 +1415,12 @@ struct EpisodeRow: View {
     }
     func caption(done: Bool, d: DownloadItem?) -> String {
         var parts: [String] = []
-        if current { parts.append("Продолжить") } else if done { parts.append("Просмотрено") }
+        if current { parts.append(L("Продолжить")) } else if done { parts.append(L("Просмотрено")) }
         if let date = ep.uploaded { parts.append(EpisodeRow.date.string(from: date)) }
-        if d?.state == .done { parts.append("на устройстве") }
+        if d?.state == .done { parts.append(L("на устройстве")) }
         return parts.joined(separator: " · ")
     }
-    static let date: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ru_RU"); f.dateFormat = "d MMM yyyy"; return f }()
+    static let date: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "d MMM yyyy"; return f }()
 }
 struct TranslationSheet: View {
     let episode: Episode; @Binding var translations: [Translation]; let remembered: String; let needsLogin: Bool; @Binding var status: String
@@ -1431,14 +1432,14 @@ struct TranslationSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(download ? (all ? "Скачать все серии" : "Скачать · \(episode.title)") : episode.title).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
-                    Text(download ? "Выберите перевод · " + (quality >= DownloadCenter.best ? "наилучшее качество" : "качество до \(quality)p") : "Выберите перевод").font(.system(size: 13)).foregroundStyle(Night.muted)
+                    Text(download ? (all ? L("Скачать все серии") : L("Скачать · \(episode.title)")) : episode.title).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
+                    Text(download ? L("Выберите перевод · ") + (quality >= DownloadCenter.best ? L("наилучшее качество") : L("качество до \(quality)p")) : L("Выберите перевод")).font(.system(size: 13)).foregroundStyle(Night.muted)
                 }
                 Spacer()
-                Button(action: close) { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).background(Night.raised, in: Circle()) }.foregroundStyle(Night.text).accessibilityLabel("Закрыть")
+                Button(action: close) { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).background(Night.raised, in: Circle()) }.foregroundStyle(Night.text).accessibilityLabel(L("Закрыть"))
             }
-            if needsLogin { Button("Войти в Anime 365", action: login).buttonStyle(PillStyle(primary: true)) }
-            if translations.isEmpty { Text(status.isEmpty ? "Загрузка переводов…" : status).font(.system(size: 14)).foregroundStyle(Night.muted); ProgressView().frame(maxWidth: .infinity).padding() }
+            if needsLogin { Button(L("Войти в Anime 365"), action: login).buttonStyle(PillStyle(primary: true)) }
+            if translations.isEmpty { Text(status.isEmpty ? L("Загрузка переводов…") : status).font(.system(size: 14)).foregroundStyle(Night.muted); ProgressView().frame(maxWidth: .infinity).padding() }
             else if picked != nil, !status.isEmpty { Text(status).font(.system(size: 13)).foregroundStyle(Night.muted).lineLimit(2) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -1446,7 +1447,7 @@ struct TranslationSheet: View {
                     let others = groups.filter { !($0.1.first?.main ?? false) && !$0.1.contains { $0.signature == remembered } }
                     if !others.isEmpty {
                         Button { withAnimation { showOthers.toggle() } } label: {
-                            HStack { Text("Другие языки · \(others.reduce(0) { $0 + $1.1.count })"); Spacer(); Image(systemName: showOthers ? "chevron.up" : "chevron.down") }
+                            HStack { Text(L("Другие языки · \(others.reduce(0) { $0 + $1.1.count })")); Spacer(); Image(systemName: showOthers ? "chevron.up" : "chevron.down") }
                                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.muted).padding(.top, 10)
                         }.buttonStyle(.plain)
                         if showOthers { ForEach(others, id: \.0) { title, list in section(title, list) } }
@@ -1455,7 +1456,7 @@ struct TranslationSheet: View {
             }
         }.padding(18).background(NightBackground()).presentationDetents([.medium, .large])
         // Не получилось (ошибка сети, нет видео) — снимаем спиннер, можно выбрать другой перевод.
-        .onChange(of: status) { _, v in if picked != nil, !v.isEmpty, !v.hasPrefix("Подготовка"), !v.hasPrefix("Ставлю") { picked = nil } }
+        .onChange(of: status) { _, v in if picked != nil, !v.isEmpty, !v.hasPrefix(L("Подготовка")), !v.hasPrefix(L("Ставлю")) { picked = nil } }
         .task(id: translations.count) {
             #if DEBUG
             if QA.has("--pick-first"), let t = translations.first { pick(t) }
@@ -1468,11 +1469,11 @@ struct TranslationSheet: View {
             Button { guard picked == nil else { return }; picked = t.id; pick(t) } label: {
                 HStack {
                     if picked == t.id { ProgressView().tint(Night.text) }
-                    Text(t.name.isEmpty ? (t.kind == "raw" ? "Японская дорожка без перевода" : "Без названия") : t.name).multilineTextAlignment(.leading).lineLimit(2)
+                    Text(t.name.isEmpty ? (t.kind == "raw" ? L("Японская дорожка без перевода") : L("Без названия")) : t.name).multilineTextAlignment(.leading).lineLimit(2)
                     Spacer()
                     if t.bd { Text("BD").font(.system(size: 11, weight: .heavy)).foregroundStyle(Night.onAccent).padding(.horizontal, 5).padding(.vertical, 2).background(Night.progress, in: RoundedRectangle(cornerRadius: 4)).accessibilityLabel("Blu-ray") }
                     if t.height >= 2160 { UHDBadge() }
-                    if picked == nil, t.signature == remembered { Image(systemName: "star.fill").foregroundStyle(Night.fresh).accessibilityLabel("Вы смотрели с этим переводом") }
+                    if picked == nil, t.signature == remembered { Image(systemName: "star.fill").foregroundStyle(Night.fresh).accessibilityLabel(L("Вы смотрели с этим переводом")) }
                 }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(PillStyle())
         }
