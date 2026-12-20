@@ -216,7 +216,9 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     var freeBytes: Int64 { (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage).flatMap { $0 } ?? 0 }
 
     // Ставит серию в очередь: берёт у сайта прямые ссылки, выбирает качество и сразу скачивает субтитры.
-    func enqueue(_ t: Translation, _ e: Episode, _ series: AnimeItem, store: AnimeStore) async throws {
+    func enqueue(_ t: Translation, _ e: Episode, _ series: AnimeItem, store: AnimeStore, replacing: DownloadItem? = nil) async throws {
+        // Повтор: пока сайт отвечал, серию могли удалить или поставить заново — тогда прежний запрос ничего не делает.
+        func outdated() -> Bool { replacing != nil && item(e.id)?.created != replacing?.created }
         if let existing = item(e.id), existing.state == .done || (existing.state == .running && existing.bytes > 0) { return }
         var urls: [(Int, URL)] = []
         var subtitles: URL?
@@ -242,9 +244,11 @@ struct DownloadItem: Codable, Identifiable, Equatable {
             var r = URLRequest(url: subtitles); r.setValue("NightAnime/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
             guard let (data, response) = try? await URLSession.shared.data(for: r), (response as? HTTPURLResponse)?.statusCode == 200, data.count < 8_000_000,
                   let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251), text.contains("[Events]") || text.contains("-->") else { throw APIError(message: L("Не удалось скачать субтитры. Повторите позже.")) }
+            if outdated() { return }
             let name = "\(e.id).\(text.contains("[Events]") ? "ass" : text.hasPrefix("WEBVTT") ? "vtt" : "srt")"
             try text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8); subtitleName = name
         }
+        if outdated() { return }
         let record = DownloadItem(id: e.id, seriesId: series.id, series: series.raw, episodeTitle: e.rawTitle, episodeNumber: e.number, translationId: t.id, translationTitle: t.title,
                                   translationKind: t.kind, translationAuthors: String(t.signature.split(separator: "|", maxSplits: 1).last ?? ""), episodeKind: e.kind,
                                   height: fit.0, video: "\(e.id).mp4", subtitles: subtitleName, state: .running)
@@ -266,8 +270,8 @@ struct DownloadItem: Codable, Identifiable, Equatable {
         let t = Translation(["id": d.translationId, "type": d.translationKind ?? "", "authorsSummary": d.translationAuthors ?? ""])
         let e = Episode(["id": d.id, "episodeFull": d.episodeTitle, "episodeInt": d.episodeNumber])
         if let i = items.firstIndex(where: { $0.id == id }) { items[i].state = .running; items[i].error = nil; items[i].bytes = 0 }
-        do { try await enqueue(t, e, d.item, store: store) }
-        catch { fail(id, error.localizedDescription) }
+        do { try await enqueue(t, e, d.item, store: store, replacing: d) }
+        catch { if item(id)?.created == d.created { fail(id, error.localizedDescription) } }
     }
     func remove(_ id: Int) {
         session.getAllTasks { tasks in tasks.filter { $0.taskDescription == "\(id)" }.forEach { $0.cancel() } }
