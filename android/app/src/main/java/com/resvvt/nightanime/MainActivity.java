@@ -54,7 +54,6 @@ public class MainActivity extends Activity {
  SearchFilters filters=new SearchFilters();
  final Map<String,JSONArray> shelves=new HashMap<>();
  final Set<String> loadingShelves=new HashSet<>();
- final int heroPick=new Random().nextInt(5);
 
  boolean tv;
  int tab=0,generation=0;
@@ -63,7 +62,7 @@ public class MainActivity extends Activity {
  ScrollView scroll;
 
  // Стек экранов: как перерисовать экран и где он был прокручен — «Назад» возвращает туда же.
- static final class Entry{final Runnable show;int scrollY;int focusId;Entry(Runnable r){show=r;}}
+ static final class Entry{final Runnable show;int scrollY;int[] focus;Entry(Runnable r){show=r;}}
  final ArrayList<Entry> stack=new ArrayList<>();
 
  // Страница аниме, которая сейчас открыта.
@@ -126,9 +125,9 @@ public class MainActivity extends Activity {
  // Квадратная кнопка с одним значком: без боковых отступов, иначе значок в неё не помещается.
  Button iconButton(String icon,String name,Runnable click){Button b=pill(icon,false,click);b.setTextSize(20);b.setPadding(0,0,0,0);b.setGravity(Gravity.CENTER);b.setContentDescription(name);return b;}
  TextView chip(String title,boolean selected,Runnable click){
-  // На ТВ выбранный вариант обведён, а залит только тот, на котором фокус пульта — иначе их не отличить.
+  // На ТВ выбранный вариант чуть светлее, а белым залит только тот, на котором фокус пульта — иначе их не отличить.
   TextView t=bold(title,14,selected&&!tv?ON_ACCENT:TEXT);t.setGravity(Gravity.CENTER);t.setPadding(dp(14),0,dp(14),0);t.setFocusable(true);t.setDefaultFocusHighlightEnabled(false);t.setClickable(true);
-  Runnable paint=()->{boolean f=tv&&t.isFocused();t.setBackground(f||selected&&!tv?bg(ACCENT,999):selected?bg(RAISED,999,2,ACCENT):bg(RAISED,999,1,STROKE));t.setTextColor(f||selected&&!tv?ON_ACCENT:TEXT);};paint.run();
+  Runnable paint=()->{boolean f=tv&&t.isFocused();t.setBackground(f||selected&&!tv?bg(ACCENT,999):selected?bg(blend(ACCENT,RAISED,.24f),999,1,ACCENT&0x73ffffff):bg(RAISED,999,1,STROKE));t.setTextColor(f||selected&&!tv?ON_ACCENT:TEXT);};paint.run();
   t.setOnFocusChangeListener((v,f)->paint.run());
   t.setOnClickListener(v->click.run());return t;
  }
@@ -157,7 +156,7 @@ public class MainActivity extends Activity {
  void live(View v,Runnable paint){live.add(new Object[]{v,paint,generation});}
  final Runnable shikiPaint=()->{for(java.util.Iterator<Object[]> i=live.iterator();i.hasNext();){Object[] o=i.next();if((int)o[2]!=generation){i.remove();continue;}((Runnable)o[1]).run();}};
  void shikiChanged(){handler.removeCallbacks(shikiPaint);handler.postDelayed(shikiPaint,300);}
- TextView uhdBadge(int id){TextView u=bold("4K",10,ON_ACCENT);u.setPadding(dp(5),dp(1),dp(5),dp(1));u.setBackground(bg(ACCENT,5));Runnable p=()->u.setVisibility(Shikimori.hasUhd(id)?View.VISIBLE:View.GONE);p.run();live(u,p);Shikimori.wantUhd(this,id);return u;}
+ TextView uhdBadge(int id){TextView u=bold("4K",10,ON_ACCENT);u.setPadding(dp(6),dp(2),dp(6),dp(2));u.setBackground(bg(ACCENT,6));Runnable p=()->u.setVisibility(Shikimori.hasUhd(id)?View.VISIBLE:View.GONE);p.run();live(u,p);Shikimori.wantUhd(this,id);return u;}
  static String genresText(JSONObject item,int max){JSONArray g=item.optJSONArray("genres");StringBuilder s=new StringBuilder();if(g!=null)for(int i=0;i<Math.min(max,g.length());i++){if(s.length()>0)s.append(" · ");s.append(Lang.server(g.optJSONObject(i).optString("title")));}return s.toString();}
  static String description(JSONObject item){JSONArray d=item.optJSONArray("descriptions");if(d==null||d.length()==0)return "";return d.optJSONObject(0).optString("value").replaceAll("\\[[^\\]]*\\]","").trim();}
  View progressLine(float value){
@@ -247,7 +246,7 @@ public class MainActivity extends Activity {
   if(tv){
    TextView logo=bold("Yoru",24,TEXT);tabs.addView(logo,new LinearLayout.LayoutParams(-2,-2));
    View sp=new View(this);tabs.addView(sp,new LinearLayout.LayoutParams(dp(28),1));
-   for(int i=0;i<names.length;i++){int n=ids[i];TextView t=chip(names[i],tab==n,()->showTab(n));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(42));lp.rightMargin=dp(10);tabs.addView(t,lp);}
+   for(int i=0;i<names.length;i++){int n=ids[i];TextView t=chip(names[i],tab==n,()->showTab(n));if(tab==n)openTab=t;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(42));lp.rightMargin=dp(10);tabs.addView(t,lp);}
    tabs.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
    if(available!=null){Updater.Release r=available;TextView u=chip(Lang.t("↑  Обновить до {}",r.version),true,()->offerUpdate(r));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(42));lp.rightMargin=dp(10);tabs.addView(u,lp);}
    TextView acc=chip(Lang.t("Аккаунты"),false,()->push(manga::accounts));tabs.addView(acc,new LinearLayout.LayoutParams(-2,dp(42)));
@@ -262,18 +261,31 @@ public class MainActivity extends Activity {
    tabs.addView(t,new LinearLayout.LayoutParams(0,-1,1));
   }
  }
- void showTab(int n){tab=n;stack.clear();renderTabs();push(n==0?this::homeScreen:n==1?this::searchScreen:n==2?this::libraryScreen:n==4?manga::home:this::downloadsScreen);}
- void push(Runnable screen){if(!stack.isEmpty()&&scroll!=null){Entry top=stack.get(stack.size()-1);top.scrollY=scroll.getScrollY();View f=getCurrentFocus();top.focusId=f==null?View.NO_ID:f.getId();}stack.add(new Entry(screen));generation++;stopTicker();screen.run();}
+ boolean openingTab,startPending;View openTab;
+ void showTab(int n){tab=n;stack.clear();renderTabs();openingTab=true;
+  // Вкладки нарисованы заново: выделение остаётся на открытой, если экран не возьмёт его себе.
+  if(tv&&openTab!=null){View t=openTab;t.post(()->{if(n!=0&&t.isAttachedToWindow()&&content.findFocus()==null)t.requestFocus();});}
+  push(n==0?this::homeScreen:n==1?this::searchScreen:n==2?this::libraryScreen:n==4?manga::home:this::downloadsScreen);openingTab=false;}
+ void push(Runnable screen){if(!stack.isEmpty()&&scroll!=null){Entry top=stack.get(stack.size()-1);top.scrollY=scroll.getScrollY();top.focus=focusPath();}stack.add(new Entry(screen));generation++;stopTicker();screen.run();}
  void back(){if(stack.size()<=1){if(tab!=0){showTab(0);return;}finish();return;}stack.remove(stack.size()-1);generation++;stopTicker();Entry e=stack.get(stack.size()-1);e.show.run();restore(e);}
  // Ответ из фоновой задачи может прийти, когда Android уже пересоздал экран: рисовать на закрытом нельзя, io остановлен.
- void refresh(){if(stack.isEmpty()||isDestroyed())return;Entry e=stack.get(stack.size()-1);e.scrollY=scroll==null?0:scroll.getScrollY();View f=getCurrentFocus();e.focusId=f==null?View.NO_ID:f.getId();generation++;stopTicker();e.show.run();restore(e);}
- void restore(Entry e){ScrollView s=scroll;if(s!=null)s.post(()->s.scrollTo(0,e.scrollY));if(e.focusId!=View.NO_ID){View v=content.findViewById(e.focusId);if(v!=null)v.post(v::requestFocus);}}
+ void refresh(){if(stack.isEmpty()||isDestroyed())return;Entry e=stack.get(stack.size()-1);e.scrollY=scroll==null?0:scroll.getScrollY();int[] at=focusPath();if(at!=null||!returning)e.focus=at;generation++;stopTicker();e.show.run();restore(e);}
+ void restore(Entry e){ScrollView s=scroll;if(s!=null)s.post(()->s.scrollTo(0,e.scrollY));View v=focusTarget(e.focus);if(v!=null){returning=true;v.post(()->{if(v.isAttachedToWindow()){returning=false;v.requestFocus();}});}else returning=false;}
+ // Экран может обновиться ещё раз раньше, чем выделение вернётся на место: тогда помним прежнее место, а снятую карточку не трогаем.
+ boolean returning;
+ // Экран при возврате рисуется заново, и номера у карточек уже другие. Поэтому запоминаем место элемента: путь от content.
+ int[] focusPath(){if(!tv)return null;View v=getCurrentFocus();ArrayList<Integer> path=new ArrayList<>();
+  while(v!=null&&v!=content){if(!(v.getParent() instanceof ViewGroup))return null;ViewGroup p=(ViewGroup)v.getParent();path.add(0,p.indexOfChild(v));v=p;}
+  return v==null||path.isEmpty()?null:path.stream().mapToInt(Integer::intValue).toArray();}
+ // Карточек могло стать меньше — тогда берём последнюю на том же месте.
+ View focusTarget(int[] path){if(path==null)return null;View v=content;for(int i:path){if(!(v instanceof ViewGroup)||((ViewGroup)v).getChildCount()==0)return null;ViewGroup g=(ViewGroup)v;v=g.getChildAt(Math.min(i,g.getChildCount()-1));}
+  return v.isFocusable()&&v.isShown()?v:null;}
  void refreshIfHome(){if(stack.size()==1&&tab==0)refresh();}
  // Новый экран: прокручиваемая колонка во всю высоту.
  LinearLayout page(){
   content.removeAllViews();current=null;
   scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
-  if(tv){scroll.setVerticalFadingEdgeEnabled(true);scroll.setFadingEdgeLength(dp(40));}
+  if(tv){scroll.setVerticalFadingEdgeEnabled(true);scroll.setFadingEdgeLength(dp(24));}
   LinearLayout body=column();body.setClipChildren(false);body.setPadding(0,dp(tv?6:10),0,dp(24));
   scroll.addView(body);content.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
   return body;
@@ -295,6 +307,8 @@ public class MainActivity extends Activity {
  // Широкое окно (раскрытый складной телефон, планшет, свободное окно от 600 dp) — крупные постеры, как на iPad.
  boolean wide(){return !tv&&getResources().getConfiguration().screenWidthDp>=600;}
  int posterWidth(){return dp(tv?132:wide()?150:112);}
+ // Между карточками: на ТВ больше, чтобы увеличенная карточка в фокусе не задевала соседние.
+ int cardGap(){return dp(tv?20:12);}
  // Высота карточки полки при нынешнем размере шрифта — для заглушек, чтобы полки не прыгали, когда придут постеры.
  int cardHeight(){View c=card(new JSONObject(),posterWidth(),-1," ",false);c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);return c.getMeasuredHeight();}
  View card(JSONObject item,int width,float progress,String caption,boolean resume){
@@ -310,8 +324,8 @@ public class MainActivity extends Activity {
    Runnable show=()->{String t=Shikimori.airedText(mal);changeText(n,t);n.setVisibility(t.isEmpty()?View.GONE:View.VISIBLE);};show.run();live(n,show);}
   boolean dl=!tv&&hasDownload(item.optInt("id"));
   if(dl){TextView d=bold("↓",13,ON_INK);d.setGravity(Gravity.CENTER);d.setBackground(bg(INK&0xb3ffffff,999));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END);lp.setMargins(0,dp(6),dp(6),0);frame.addView(d,lp);}
-  if(item.optInt("id")>0){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);lp.setMargins(0,dp(9),dp(dl?32:6),0);frame.addView(uhdBadge(item.optInt("id")),lp);}
-  if(progress>=0){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(3),Gravity.BOTTOM);lp.setMargins(dp(8),0,dp(8),dp(8));frame.addView(progressLine(Math.max(.02f,progress)),lp);}
+  if(item.optInt("id")>0){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);lp.setMargins(0,dp(dl?8:6),dp(dl?32:6),0);frame.addView(uhdBadge(item.optInt("id")),lp);}
+  if(progress>=0){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(3),Gravity.BOTTOM);lp.setMargins(dp(8),0,dp(8),dp(8));View line=progressLine(Math.max(.02f,progress));line.setTag("progress");frame.addView(line,lp);}
   View ring=new View(this);ring.setBackground(bg(0,12,2,0xffffffff));ring.setVisibility(View.INVISIBLE);frame.addView(ring,new FrameLayout.LayoutParams(-1,-1));
   c.addView(frame,new LinearLayout.LayoutParams(width,(int)(width*1.5f)));
   TextView name=bold(Api.title(item),13,TEXT);name.setMaxLines(2);name.setMinLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setPadding(0,dp(5),0,0);
@@ -336,10 +350,15 @@ public class MainActivity extends Activity {
  }
  static int blend(int a,int b,float t){int r=(int)(((a>>16)&255)*t+((b>>16)&255)*(1-t)),g=(int)(((a>>8)&255)*t+((b>>8)&255)*(1-t)),bl=(int)((a&255)*t+(b&255)*(1-t));return 0xff000000|(r<<16)|(g<<8)|bl;}
  // Подложка чуть шире карточки (рисуется за её краями), поэтому раскладка сетки и полок не меняется.
+ // setBackground берёт отступы у самой подложки, а они отрицательные: без возврата своих отступов карточка
+ // сужалась на 12 dp, плитки слипались, а подписи оказывались на краю цветной полосы.
  void applyMark(LinearLayout card,FrameLayout frame,Mark m){
   View old=frame.findViewWithTag("st-mark");if(old!=null)frame.removeView(old);
+  // Полоска просмотра не заходит под цветной уголок.
+  View line=frame.findViewWithTag("progress");if(line!=null){FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)line.getLayoutParams();lp.rightMargin=dp(m==null?8:36);line.setLayoutParams(lp);}
   if(m==null){card.setBackground(null);return;}
-  card.setBackground(new android.graphics.drawable.InsetDrawable(bg(blend(m.color,CARD,light?0.2f:0.34f),16),-dp(6),-dp(2),-dp(6),-dp(2)));
+  card.setBackground(new android.graphics.drawable.InsetDrawable(bg(blend(m.color,CARD,light?0.2f:0.34f),17),-dp(6),-dp(2),-dp(6),-dp(2)));
+  card.setPadding(0,dp(4),0,dp(4));
   StatusCorner s=new StatusCorner(this,m.color,m.icon);s.setTag("st-mark");s.setContentDescription(m.title);
   frame.addView(s,Math.max(0,frame.getChildCount()-1),new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.BOTTOM|Gravity.END));
  }
@@ -363,19 +382,23 @@ public class MainActivity extends Activity {
    }
   }
  }
- // На ТВ держим полку с фокусом в верхней трети экрана — видно и её, и следующую.
+ // На ТВ полка с фокусом стоит у верхнего края экрана (ниже затемнения) — видно и её, и начало следующей.
  // Длинный блок (список серий) на экран не влезает — тогда держим в верхней трети сам элемент.
- void scrollIntoView(View v){ScrollView s=scroll;if(s==null)return;ViewGroup body=(ViewGroup)s.getChildAt(0);View shelf=v;while(shelf.getParent() instanceof View&&shelf.getParent()!=body)shelf=(View)shelf.getParent();int top=shelf.getTop()-dp(10);
-  if(shelf.getHeight()>s.getHeight()*0.6f&&shelf!=v){android.graphics.Rect r=new android.graphics.Rect();v.getDrawingRect(r);body.offsetDescendantRectToMyCoords(v,r);top=r.top-s.getHeight()/3;}
+ void scrollIntoView(View v){ScrollView s=scroll;if(s==null)return;ViewGroup body=(ViewGroup)s.getChildAt(0);View shelf=v;while(shelf.getParent() instanceof View&&shelf.getParent()!=body)shelf=(View)shelf.getParent();
+  if(shelf.getParent()!=body)return; // карточка с экрана, который уже заменили
+  int top=shelf.getTop()-dp(26);
+  // Первая полка и так видна целиком — верх экрана остаётся на месте.
+  if(shelf.getBottom()<=s.getHeight())top=0;
+  else if(shelf.getHeight()>s.getHeight()*0.9f&&shelf!=v){android.graphics.Rect r=new android.graphics.Rect();v.getDrawingRect(r);body.offsetDescendantRectToMyCoords(v,r);top=r.top-s.getHeight()/3;}
   int t=top;s.post(()->s.smoothScrollTo(0,Math.max(0,t)));}
  LinearLayout shelf(LinearLayout body,String title,Runnable more){
   LinearLayout box=column();box.setClipChildren(false);box.setClipToPadding(false);
-  LinearLayout h=row();h.setPadding(side(),0,side(),dp(8));
+  LinearLayout h=row();h.setPadding(side(),0,side(),dp(tv?6:8));
   h.addView(bold(title,tv?20:19,TEXT),new LinearLayout.LayoutParams(0,-2,1));
   if(more!=null&&!tv){TextView all=bold(Lang.t("Все"),14,MUTED);all.setPadding(dp(10),dp(6),0,dp(6));all.setOnClickListener(v->more.run());h.addView(all);}
   box.addView(h);
   HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.setClipChildren(false);hs.setClipToPadding(false);
-  LinearLayout items=row();items.setGravity(Gravity.TOP);items.setClipChildren(false);items.setPadding(side(),dp(tv?6:0),side(),dp(tv?6:0));
+  LinearLayout items=row();items.setGravity(Gravity.TOP);items.setClipChildren(false);items.setClipToPadding(false);items.setPadding(side(),dp(tv?6:0),side(),dp(tv?6:0));
   hs.addView(items);box.addView(hs);
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(tv?18:24);body.addView(box,lp);
   return items;
@@ -384,7 +407,7 @@ public class MainActivity extends Activity {
  void addCard(LinearLayout items,View card){
   if(items.getChildCount()>0)items.getChildAt(items.getChildCount()-1).setNextFocusRightId(View.NO_ID);else card.setNextFocusLeftId(card.getId());
   card.setNextFocusRightId(card.getId());
-  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=dp(12);items.addView(card,lp);
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=cardGap();items.addView(card,lp);
  }
  void fillShelf(LinearLayout items,JSONArray a,int exclude){int w=posterWidth();for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null&&o.optInt("id")!=exclude)addCard(items,card(o,w,-1,null,false));}}
  // Полка с сайта: грузится один раз и живёт в памяти до перезапуска приложения.
@@ -394,7 +417,7 @@ public class MainActivity extends Activity {
   View box=(View)items.getParent().getParent();
   JSONArray cached=shelves.get(key);
   if(cached!=null){if(cached.length()==0)box.setVisibility(View.GONE);fillShelf(items,cached,exclude);return;}
-  int h=cardHeight();for(int i=0;i<5;i++){FrameLayout s=new FrameLayout(this);View p=new View(this);p.setBackground(bg(SURFACE,12));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(-1,(int)(posterWidth()*1.5f));pp.topMargin=dp(4);s.addView(p,pp);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(posterWidth(),h);lp.rightMargin=dp(12);items.addView(s,lp);}
+  int h=cardHeight();for(int i=0;i<5;i++){FrameLayout s=new FrameLayout(this);View p=new View(this);p.setBackground(bg(SURFACE,12));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(-1,(int)(posterWidth()*1.5f));pp.topMargin=dp(4);s.addView(p,pp);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(posterWidth(),h);lp.rightMargin=cardGap();items.addView(s,lp);}
   int gen=generation;
   loadShelf(params,a->{if(gen!=generation)return;items.removeAllViews();if(a==null||a.length()==0){box.setVisibility(View.GONE);return;}fillShelf(items,a,exclude);});
  }
@@ -424,13 +447,12 @@ public class MainActivity extends Activity {
    Button acc=pill(Lang.t("Аккаунты"),false,()->push(manga::accounts));top.addView(acc);
    body.addView(top);
   }
-  FrameLayout hero=new FrameLayout(this);body.addView(hero,new LinearLayout.LayoutParams(-1,-2));
-  // Пока подборка грузится, держим место под баннер — чтобы полки ниже не прыгали.
-  if(tv&&!shelves.containsKey(airing().toString())){View skeleton=new View(this);skeleton.setBackground(bg(SURFACE,16));FrameLayout.LayoutParams sk=tv?new FrameLayout.LayoutParams(dp(170),dp(255),Gravity.START|Gravity.CENTER_VERTICAL):new FrameLayout.LayoutParams(dp(196),dp(294),Gravity.CENTER);if(tv)sk.leftMargin=side();FrameLayout box=new FrameLayout(this);box.addView(skeleton,sk);hero.addView(box,new FrameLayout.LayoutParams(-1,dp(tv?300:540)));}
+  // Место для сообщения, если сайт недоступен.
+  FrameLayout notice=new FrameLayout(this);body.addView(notice,new LinearLayout.LayoutParams(-1,-2));
   int gen=generation;
-  loadShelf(airing(),a->{if(gen!=generation)return;hero(hero,a);});
-  LinearLayout links=row();links.setPadding(side(),dp(tv?4:14),side(),dp(18));
-  links.addView(pill(Lang.t("Расписание"),false,()->push(this::scheduleScreen)));
+  loadShelf(airing(),a->{if(gen==generation&&(a==null||a.length()==0))homeNotice(notice,a==null);});
+  LinearLayout links=row();links.setPadding(side(),dp(tv?8:14),side(),dp(18));
+  Button schedule=pill(Lang.t("Расписание"),false,()->push(this::scheduleScreen));links.addView(schedule);
   View sp=new View(this);links.addView(sp,new LinearLayout.LayoutParams(dp(10),1));
   links.addView(pill(Lang.t("Онгоинги"),false,()->push(()->gridScreen(Lang.t("Сейчас выходят"),airing()))));
   if(!tv){links.addView(new View(this),new LinearLayout.LayoutParams(dp(10),1));links.addView(pill(Lang.t("Поиск"),false,()->showTab(1)));}
@@ -442,7 +464,13 @@ public class MainActivity extends Activity {
   // Для аниме, страницу которого на этом устройстве ещё не открывали, список серий подгружается в фоне.
   ArrayList<Integer> unknown=new ArrayList<>();for(int i=0;i<history.length()&&unknown.size()<20;i++){JSONObject o=history.optJSONObject(i);int sid=o==null?0:o.optInt("id");if(sid!=0&&State.episodes(this).getInt("last-"+sid,0)!=0&&!State.knows(this,sid)&&System.currentTimeMillis()-unknownTried.getOrDefault(sid,0L)>3600000)unknown.add(sid);}
   if(!unknown.isEmpty())io.execute(()->{boolean changed=false;for(int sid:unknown){try{boolean was=State.finished(this,sid);JSONObject d=(JSONObject)Api.get(this,"series/"+sid,Api.params(),false);JSONArray eps=d.optJSONArray("episodes");ArrayList<JSONObject> es=new ArrayList<>();if(eps!=null)for(int i=0;i<eps.length();i++)es.add(eps.getJSONObject(i));State.rememberEpisodes(this,sid,es);changed|=was!=State.finished(this,sid);}catch(Exception e){unknownTried.put(sid,System.currentTimeMillis());}}if(changed)runOnUiThread(this::refreshIfHome);});
-  if(!cont.isEmpty()){LinearLayout items=shelf(body,Lang.t("Продолжить просмотр"),null);for(JSONObject o:cont){int last=State.episodes(this).getInt("last-"+o.optInt("id"),0);addCard(items,card(o,posterWidth(),State.fraction(this,last),lastEpisodeTitle(o),false));}}
+  View startFocus=schedule;
+  if(!cont.isEmpty()){LinearLayout items=shelf(body,Lang.t("Продолжить просмотр"),null);for(JSONObject o:cont){int last=State.episodes(this).getInt("last-"+o.optInt("id"),0);addCard(items,card(o,posterWidth(),State.fraction(this,last),lastEpisodeTitle(o),false));}
+   startFocus=items.getChildAt(0);}
+  // Пульт начинает с «Продолжить просмотр», а если смотреть ещё нечего — с верхней кнопки.
+  // Экран мог перерисоваться раньше, чем выделение встало на место, — тогда ставим его на новую карточку.
+  if(openingTab)startPending=true;
+  if(tv&&startPending){View f=startFocus;f.post(()->{if(f.isAttachedToWindow()&&f.requestFocus())startPending=false;});}
   JSONArray fav=State.list(this,"favorites");
   ArrayList<JSONObject> fresh=new ArrayList<>();for(int i=0;i<fav.length();i++){JSONObject o=fav.optJSONObject(i);if(o!=null&&State.hasNew(this,o.optInt("id")))fresh.add(o);}
   if(!fresh.isEmpty()){LinearLayout items=shelf(body,Lang.t("Новые серии в избранном"),null);for(JSONObject o:fresh)addCard(items,card(o,posterWidth(),-1,null,false));}
@@ -462,59 +490,24 @@ public class MainActivity extends Activity {
  }
  String lastEpisodeTitle(JSONObject item){try{SharedPreferences lp=State.lastPlay(this);JSONObject ep=new JSONObject(lp.getString("episode","{}"));if(ep.optInt("id")==State.episodes(this).getInt("last-"+item.optInt("id"),0))return Lang.episode(ep);}catch(Exception ignored){}
   String saved=State.lastTitle(this,item.optInt("id"));return !saved.isEmpty()?Lang.server(saved):item.optInt("year")>0?""+item.optInt("year"):Lang.server(item.optString("typeTitle"));}
- // Баннер: одно из лучших аниме, которые сейчас выходят.
- void hero(FrameLayout hero,JSONArray a){
-  hero.removeAllViews();
-  if(a==null||a.length()==0){
-   LinearLayout box=column();box.setGravity(Gravity.CENTER);box.setPadding(side(),dp(40),side(),dp(20));
-   box.addView(bold(a==null?Lang.t("Нет связи с Anime 365"):Lang.t("Пока ничего не выходит"),18,TEXT));
-   gap(box,8);box.addView(text(a==null?Lang.t("Проверьте интернет. Скачанные серии доступны во вкладке «Загрузки»."):"",14,MUTED));gap(box,14);
-   LinearLayout r=row();r.setGravity(Gravity.CENTER);Button retry=pill(Lang.t("Повторить"),true,()->{shelves.remove(airing().toString());refresh();});r.addView(retry);
-   if(!tv){r.addView(new View(this),new LinearLayout.LayoutParams(dp(10),1));r.addView(pill(Lang.t("Мои загрузки"),false,()->showTab(3)));}
-   box.addView(r);hero.addView(box);if(tv)retry.post(retry::requestFocus);return;
-  }
-  if(!tv)return; // на телефоне баннера нет — только сообщение об ошибке выше
-  JSONObject item=a.optJSONObject(Math.min(heroPick,a.length()-1));
-  boolean started=State.episodes(this).getInt("last-"+item.optInt("id"),0)!=0;
-  // Широкое окно (раскрытый складной телефон, планшет) — обложка слева и описание справа, как на ТВ.
-  boolean sideBySide=tv||wide();int height=dp(tv?300:wide()?400:540);
-  hero.addView(backdrop(item,height),new FrameLayout.LayoutParams(-1,height));
-  hero.addView(shade(),new FrameLayout.LayoutParams(-1,height));
-  ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setBackground(bg(SURFACE,16));cover.setClipToOutline(true);cover.setElevation(dp(10));
-  poster(cover,item.optString("posterUrl",item.optString("posterUrlSmall")),dp(300));
-  TextView title=bold(Api.title(item),tv?28:22,TEXT);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-  TextView metaLine=text("",13,MUTED);metaLine.setSingleLine(true);metaLine.setText(meta(item,join(Lang.server(item.optString("typeTitle")),item.optInt("year")>0?""+item.optInt("year"):"",genresText(item,2))));
-  Button play=pill(started?Lang.t("▶  Продолжить"):Lang.t("▶  Смотреть"),true,()->openDetail(item,false));
-  Button list=pill(isFavorite(item)?Lang.t("✓  В списке"):Lang.t("＋  Мой список"),false,null);
-  list.setOnClickListener(v->{toggleFavorite(item);list.setText(Icons.of(isFavorite(item)?Lang.t("✓  В списке"):Lang.t("＋  Мой список")));});
-  cover.setOnClickListener(v->openDetail(item,false));
-  if(sideBySide){
-   LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(side(),dp(10),side(),dp(10));
-   r.addView(cover,new LinearLayout.LayoutParams(dp(170),dp(255)));
-   LinearLayout info=column();info.setPadding(dp(28),0,0,0);
-   info.addView(title);gap(info,6);info.addView(metaLine);gap(info,10);
-   TextView d=text(description(item),15,BODY);d.setMaxLines(3);d.setEllipsize(android.text.TextUtils.TruncateAt.END);d.setLineSpacing(0,1.15f);info.addView(d,new LinearLayout.LayoutParams(tv?dp(620):-1,-2));
-   gap(info,16);LinearLayout buttons=row();buttons.addView(play);buttons.addView(new View(this),new LinearLayout.LayoutParams(dp(12),1));buttons.addView(list);info.addView(buttons);
-   r.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-   hero.addView(r,new FrameLayout.LayoutParams(-1,height));
-   if(tv)play.post(play::requestFocus);
-  }else{
-   LinearLayout col=column();col.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);col.setPadding(side(),0,side(),dp(8));
-   col.addView(cover,new LinearLayout.LayoutParams(dp(196),dp(294)));gap(col,14);
-   title.setGravity(Gravity.CENTER);col.addView(title);gap(col,6);metaLine.setGravity(Gravity.CENTER);col.addView(metaLine);gap(col,14);
-   LinearLayout buttons=row();buttons.setGravity(Gravity.CENTER);play.setMinWidth(dp(140));list.setMinWidth(dp(140));buttons.addView(play);buttons.addView(new View(this),new LinearLayout.LayoutParams(dp(10),1));buttons.addView(list);col.addView(buttons);
-   hero.addView(col,new FrameLayout.LayoutParams(-1,height));
-  }
+ void homeNotice(FrameLayout notice,boolean offline){
+  notice.removeAllViews();
+  LinearLayout box=column();box.setGravity(Gravity.CENTER);box.setPadding(side(),dp(40),side(),dp(20));
+  box.addView(bold(offline?Lang.t("Нет связи с Anime 365"):Lang.t("Пока ничего не выходит"),18,TEXT));
+  gap(box,8);box.addView(text(offline?Lang.t("Проверьте интернет. Скачанные серии доступны во вкладке «Загрузки»."):"",14,MUTED));gap(box,14);
+  LinearLayout r=row();r.setGravity(Gravity.CENTER);Button retry=pill(Lang.t("Повторить"),true,()->{shelves.remove(airing().toString());refresh();});r.addView(retry);
+  if(!tv){r.addView(new View(this),new LinearLayout.LayoutParams(dp(10),1));r.addView(pill(Lang.t("Мои загрузки"),false,()->showTab(3)));}
+  box.addView(r);notice.addView(box);if(tv)retry.post(()->{if(retry.isAttachedToWindow())retry.requestFocus();});
  }
  static String join(String... parts){StringBuilder s=new StringBuilder();for(String p:parts)if(p!=null&&!p.isEmpty()){if(s.length()>0)s.append(" · ");s.append(p);}return s.toString();}
 
  // ───────────── Сетка (поиск, «Все», «Моё») ─────────────
- int columns(){int w=getResources().getDisplayMetrics().widthPixels-2*side();return Math.max(3,(w+dp(12))/(posterWidth()+dp(12)));}
- int gridCardWidth(){int w=getResources().getDisplayMetrics().widthPixels-2*side(),n=columns();return (w-dp(12)*(n-1))/n;}
+ int columns(){int w=getResources().getDisplayMetrics().widthPixels-2*side();return Math.max(3,(w+cardGap())/((tv?dp(124):posterWidth())+cardGap()));}
+ int gridCardWidth(){int w=getResources().getDisplayMetrics().widthPixels-2*side(),n=columns();return (w-cardGap()*(n-1))/n;}
  // Сетка, к которой можно дописывать карточки (подгрузка следующей страницы).
- final class Grid{final LinearLayout box;LinearLayout row;int count;Grid(LinearLayout parent){box=column();box.setClipChildren(false);box.setPadding(side(),0,side(),0);parent.addView(box);}
-  void add(JSONObject item){int n=columns();if(count%n==0){row=row();row.setGravity(Gravity.TOP);row.setClipChildren(false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(16);box.addView(row,lp);}
-   View c=card(item,gridCardWidth(),-1,null,false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);if(count%n!=n-1)lp.rightMargin=dp(12);row.addView(c,lp);count++;}
+ final class Grid{final LinearLayout box;LinearLayout row;int count;Grid(LinearLayout parent){box=column();box.setClipChildren(false);box.setClipToPadding(false);box.setPadding(side(),0,side(),0);parent.addView(box);}
+  void add(JSONObject item){int n=columns();if(count%n==0){row=row();row.setGravity(Gravity.TOP);row.setClipChildren(false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(tv?24:16);box.addView(row,lp);}
+   View c=card(item,gridCardWidth(),-1,null,false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);if(count%n!=n-1)lp.rightMargin=cardGap();row.addView(c,lp);count++;}
   void clear(){box.removeAllViews();count=0;}}
  void gridScreen(String title,Map<String,String> params){
   LinearLayout body=page();body.addView(header(title,true));gap(body,10);
@@ -522,7 +515,7 @@ public class MainActivity extends Activity {
   JSONArray cached=shelves.get(params.toString());
   int[] offset={0};boolean[] busy={false},end={false};int gen=generation;
   Runnable more=new Runnable(){public void run(){if(busy[0]||end[0])return;busy[0]=true;int start=offset[0];
-   io.execute(()->{try{JSONArray a=fetch(params,start,24);runOnUiThread(()->{if(gen!=generation)return;for(int i=0;i<a.length();i++)grid.add(a.optJSONObject(i));offset[0]+=24;end[0]=a.length()<24;busy[0]=false;status.setText(grid.count==0?Lang.t("Ничего не нашлось"):end[0]?"":"");});}
+   io.execute(()->{try{JSONArray a=fetch(params,start,24);runOnUiThread(()->{if(gen!=generation)return;for(int i=0;i<a.length();i++)grid.add(a.optJSONObject(i));if(tv&&start==0&&grid.count>0&&content.findFocus()==null){View f=((ViewGroup)grid.box.getChildAt(0)).getChildAt(0);f.post(()->{if(f.isAttachedToWindow())f.requestFocus();});}offset[0]+=24;end[0]=a.length()<24;busy[0]=false;status.setText(grid.count==0?Lang.t("Ничего не нашлось"):end[0]?"":"");});}
     catch(Exception e){runOnUiThread(()->{busy[0]=false;status.setText(e.getMessage());});}});}};
   more.run();
   scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(y+v.getHeight()>body.getHeight()-dp(600))more.run();});
