@@ -5093,7 +5093,7 @@ dependencies = [
 
 [[package]]
 name = "yoru-anime"
-version = "2.3.12"
+version = "2.3.12+1"
 dependencies = [
  "aes",
  "aes-gcm",

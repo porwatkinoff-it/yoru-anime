@@ -1,6 +1,6 @@
 [package]
 name = "yoru-anime"
-version = "2.3.12"
+version = "2.3.12+1"
 edition = "2021"
 
 [build-dependencies]
