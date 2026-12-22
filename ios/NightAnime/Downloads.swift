@@ -85,6 +85,13 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     private var sample: (bytes: Int64, time: TimeInterval)?
     private var liveAt: TimeInterval = 0
     private var interrupted = false
+    // Серии, до которых ещё не дошла очередь у load(_:store:). Только в памяти: после перезапуска они докачиваются как прерванные.
+    private var lined: Set<Int> = []
+    // Что написать у серии в состоянии queued. Сам текст не сохраняется: язык приложения может смениться.
+    func queueText(_ id: Int) -> String { lined.contains(id) ? L("Ждёт загрузки") : L("Продолжится автоматически") }
+
+    // Повторить можно и прерванную серию: без входа в Anime 365 сама она не продолжится.
+    func canRetry(_ d: DownloadItem) -> Bool { d.state == .failed || (d.state == .queued && !lined.contains(d.id)) }
 
     override init() {
         super.init()
@@ -92,6 +99,8 @@ struct DownloadItem: Codable, Identifiable, Equatable {
         // Чистая установка (в том числе после удаления приложения): список загрузок восстановится из аккаунта Yoru.
         if d.string(forKey: "dl-ids") == nil && !FileManager.default.fileExists(atPath: index.path) { d.set(true, forKey: "dl-fresh") }
         if let data = try? Data(contentsOf: index), let saved = try? JSONDecoder().decode([DownloadItem].self, from: data) { items = saved }
+        // До 2.3.13 очередь восстановления хранилась как ошибка с текстом на языке приложения.
+        for i in items.indices where items[i].state == .failed && ["Ждёт загрузки", "Waiting to download"].contains(items[i].error ?? "") { items[i].state = .queued; items[i].error = nil }
         // Пропавшие файлы убираем.
         items.removeAll { $0.state == .done && !FileManager.default.fileExists(atPath: folder.appendingPathComponent($0.video).path) }
         activity = Activity<DownloadAttributes>.activities.first
@@ -104,7 +113,7 @@ struct DownloadItem: Codable, Identifiable, Equatable {
             let alive = Set(tasks.compactMap { $0.taskDescription.flatMap(Int.init) })
             Task { @MainActor in
                 for i in self.items.indices where pending.contains(self.items[i].id) && (self.items[i].state == .running || self.items[i].state == .queued) && !alive.contains(self.items[i].id) {
-                    self.items[i].state = .queued; self.items[i].error = L("Продолжится автоматически"); self.interrupted = true
+                    self.items[i].state = .queued; self.items[i].error = nil; self.interrupted = true
                 }
                 self.save()
                 // Сначала даём сессии отдать задачи, отменённые системой: у них есть данные для докачки.
@@ -127,10 +136,11 @@ struct DownloadItem: Codable, Identifiable, Equatable {
         session.getAllTasks { tasks in
             let alive = Set(tasks.compactMap { $0.taskDescription.flatMap(Int.init) })
             Task { @MainActor in
-                for d in self.items where d.state == .queued && d.error == L("Продолжится автоматически") && !alive.contains(d.id) {
-                    if self.tries(d.id) >= 3 { self.fail(d.id, L("Загрузка прервалась")); continue }
-                    self.retry(d.id, store: store)
+                var ready: [Int] = []
+                for d in self.items where d.state == .queued && !alive.contains(d.id) && !self.lined.contains(d.id) {
+                    if self.tries(d.id) >= 3 { self.fail(d.id, L("Загрузка прервалась")) } else { ready.append(d.id) }
                 }
+                self.load(ready, store: store)
             }
         }
     }
@@ -190,27 +200,25 @@ struct DownloadItem: Codable, Identifiable, Equatable {
             let series = (o["series"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) } ?? Data()
             let rec = DownloadItem(id: id, seriesId: Int(HistoryState.number(o["seriesId"])), series: series, episodeTitle: o["episodeTitle"] as? String ?? "", episodeNumber: (o["episodeNumber"] as? NSNumber)?.doubleValue ?? 0,
                                    translationId: Int(HistoryState.number(o["translationId"])), translationTitle: o["translationTitle"] as? String ?? "", translationKind: o["translationKind"] as? String,
-                                   translationAuthors: o["translationAuthors"] as? String, height: Int(HistoryState.number(o["height"])), video: "\(id).mp4", state: .failed, error: Self.waiting)
+                                   translationAuthors: o["translationAuthors"] as? String, height: Int(HistoryState.number(o["height"])), video: "\(id).mp4", state: .queued)
             items.append(rec)
         }
+        load(list.map { Int(HistoryState.number($0["id"])) }, store: store)
         save()
-        Task {
-            for o in list {
-                let id = Int(HistoryState.number(o["id"]))
-                guard let d = item(id) else { continue }
-                let t = Translation(["id": d.translationId, "type": d.translationKind ?? "", "authorsSummary": d.translationAuthors ?? "", "title": d.translationTitle])
-                let e = Episode(["id": d.id, "episodeFull": d.episodeTitle, "episodeInt": d.episodeNumber])
-                if let i = items.firstIndex(where: { $0.id == id }) { items[i].state = .running; items[i].error = nil }
-                do { try await enqueue(t, e, d.item, store: store) }
-                catch { if let i = items.firstIndex(where: { $0.id == id }) { items[i].state = .failed; items[i].error = error.localizedDescription; save() } }
-            }
-        }
+    }
+    // Ставит серии на загрузку по одной. Удалённую за время ожидания пропускает.
+    private func load(_ ids: [Int], store: AnimeStore) {
+        guard !ids.isEmpty else { return }
+        lined.formUnion(ids)
+        Task { for id in ids { lined.remove(id); if item(id)?.state == .queued { await reload(id, store: store) } } }
     }
     var usedBytes: Int64 { items.reduce(0) { $0 + ($1.state == .done ? max($1.total, $1.bytes) : $1.bytes) } }
     var freeBytes: Int64 { (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage).flatMap { $0 } ?? 0 }
 
     // Ставит серию в очередь: берёт у сайта прямые ссылки, выбирает качество и сразу скачивает субтитры.
-    func enqueue(_ t: Translation, _ e: Episode, _ series: AnimeItem, store: AnimeStore) async throws {
+    func enqueue(_ t: Translation, _ e: Episode, _ series: AnimeItem, store: AnimeStore, replacing: DownloadItem? = nil) async throws {
+        // Повтор: пока сайт отвечал, серию могли удалить или поставить заново — тогда прежний запрос ничего не делает.
+        func outdated() -> Bool { replacing != nil && item(e.id)?.created != replacing?.created }
         if let existing = item(e.id), existing.state == .done || (existing.state == .running && existing.bytes > 0) { return }
         var urls: [(Int, URL)] = []
         var subtitles: URL?
@@ -236,9 +244,11 @@ struct DownloadItem: Codable, Identifiable, Equatable {
             var r = URLRequest(url: subtitles); r.setValue("NightAnime/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
             guard let (data, response) = try? await URLSession.shared.data(for: r), (response as? HTTPURLResponse)?.statusCode == 200, data.count < 8_000_000,
                   let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251), text.contains("[Events]") || text.contains("-->") else { throw APIError(message: L("Не удалось скачать субтитры. Повторите позже.")) }
+            if outdated() { return }
             let name = "\(e.id).\(text.contains("[Events]") ? "ass" : text.hasPrefix("WEBVTT") ? "vtt" : "srt")"
             try text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8); subtitleName = name
         }
+        if outdated() { return }
         let record = DownloadItem(id: e.id, seriesId: series.id, series: series.raw, episodeTitle: e.rawTitle, episodeNumber: e.number, translationId: t.id, translationTitle: t.title,
                                   translationKind: t.kind, translationAuthors: String(t.signature.split(separator: "|", maxSplits: 1).last ?? ""), episodeKind: e.kind,
                                   height: fit.0, video: "\(e.id).mp4", subtitles: subtitleName, state: .running)
@@ -254,15 +264,14 @@ struct DownloadItem: Codable, Identifiable, Equatable {
         task.resume()
     }
     // Повтор берёт у сайта свежую ссылку: ссылки на видеосервер живут ограниченное время.
-    func retry(_ id: Int, store: AnimeStore) {
+    func retry(_ id: Int, store: AnimeStore) { Task { await reload(id, store: store) } }
+    private func reload(_ id: Int, store: AnimeStore) async {
         guard let d = item(id) else { return }
         let t = Translation(["id": d.translationId, "type": d.translationKind ?? "", "authorsSummary": d.translationAuthors ?? ""])
         let e = Episode(["id": d.id, "episodeFull": d.episodeTitle, "episodeInt": d.episodeNumber])
         if let i = items.firstIndex(where: { $0.id == id }) { items[i].state = .running; items[i].error = nil; items[i].bytes = 0 }
-        Task {
-            do { try await enqueue(t, e, d.item, store: store) }
-            catch { if let i = items.firstIndex(where: { $0.id == id }) { items[i].state = .failed; items[i].error = error.localizedDescription; save() } }
-        }
+        do { try await enqueue(t, e, d.item, store: store, replacing: d) }
+        catch { if item(id)?.created == d.created { fail(id, error.localizedDescription) } }
     }
     func remove(_ id: Int) {
         session.getAllTasks { tasks in tasks.filter { $0.taskDescription == "\(id)" }.forEach { $0.cancel() } }
@@ -339,7 +348,7 @@ extension DownloadCenter: URLSessionDownloadDelegate {
                     let t = session.downloadTask(withResumeData: resume); t.taskDescription = "\(id)"; t.resume()
                     items[i].state = .running; items[i].error = nil; save(); return
                 }
-                if system { items[i].state = .queued; items[i].error = L("Продолжится автоматически"); interrupted = true; save(); resumeInterrupted(); return }
+                if system { items[i].state = .queued; items[i].error = nil; interrupted = true; save(); resumeInterrupted(); return }
             }
             items[i].state = .failed
             items[i].error = ns.code == NSURLErrorNotConnectedToInternet || ns.code == NSURLErrorNetworkConnectionLost ? L("Нет сети — повторите позже")
@@ -363,12 +372,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 // Live Activity: прогресс загрузок в Dynamic Island и на экране блокировки, пока приложение свёрнуто.
 extension DownloadCenter {
-    static let waiting = L("Ждёт загрузки")
     func updateLive(force: Bool = false) {
-        let active = items.filter { $0.state == .running || $0.state == .queued || ($0.state == .failed && $0.error == Self.waiting) }
+        let active = items.filter { $0.state == .running || $0.state == .queued }
         batch.formUnion(active.map(\.id))
         let inBatch = items.filter { batch.contains($0.id) }
-        let done = inBatch.filter { $0.state == .done }.count, failed = inBatch.filter { $0.state == .failed && $0.error != Self.waiting }.count
+        let done = inBatch.filter { $0.state == .done }.count, failed = inBatch.filter { $0.state == .failed }.count
         if active.isEmpty {
             batch = []; speed = 0; sample = nil
             guard let a = activity else { return }
