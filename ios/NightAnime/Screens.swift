@@ -953,7 +953,7 @@ struct DownloadsView: View {
                     ForEach(list) { d in
                         Button { play(d, in: list) } label: { DownloadRow(d: d) }
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(role: .destructive) { downloads.remove(d.id) } label: { Label(L("Удалить"), systemImage: "trash") }.tint(.red) }
-                            .contextMenu { if d.state == .failed { Button(L("Повторить"), systemImage: "arrow.clockwise") { downloads.retry(d.id, store: store) } }; Button(L("Удалить"), systemImage: "trash", role: .destructive) { downloads.remove(d.id) } }
+                            .contextMenu { if downloads.canRetry(d) { Button(L("Повторить"), systemImage: "arrow.clockwise") { downloads.retry(d.id, store: store) } }; Button(L("Удалить"), systemImage: "trash", role: .destructive) { downloads.remove(d.id) } }
                             .listRowBackground(Night.surface.opacity(0.6))
                     }
                 } header: {
@@ -990,7 +990,7 @@ struct DownloadsView: View {
     }
     func plural(_ n: Int) -> String { Lang.english ? L(n == 1 ? "серия" : "серии") : n % 10 == 1 && n % 100 != 11 ? L("серия") : (2...4).contains(n % 10) && !(12...14).contains(n % 100) ? L("серии") : L("серий") }
     func play(_ d: DownloadItem, in list: [DownloadItem]) {
-        guard d.state == .done else { if d.state == .failed { downloads.retry(d.id, store: store) }; return }
+        guard d.state == .done else { if downloads.canRetry(d) { downloads.retry(d.id, store: store) }; return }
         let next = list.first { $0.episodeNumber > d.episodeNumber && $0.state == .done }
         playback = downloads.playback(d, hasNext: next != nil, store: store)
     }
@@ -1044,7 +1044,7 @@ struct DownloadRow: View {
         case .done: return (seen ? L("Просмотрено · ") : "") + "\(DownloadCenter.label(d.height)) · \(DownloadCenter.size(d.total)) · \(d.translationTitle)"
         case .failed: return (d.error ?? L("Ошибка")) + L(" · нажмите, чтобы повторить")
         default:
-            guard d.total > 0 else { return d.state == .queued ? (d.error ?? L("В очереди")) : L("Подготовка…") }
+            guard d.total > 0 else { return d.state == .queued ? downloads.queueText(d.id) : L("Подготовка…") }
             let rate = downloads.rate(d.id)
             return L("\(Int(d.progress * 100))% · \(DownloadCenter.size(d.bytes)) из \(DownloadCenter.size(d.total))") + (rate > 1024 ? " · \(DownloadCenter.speed(rate))" : "")
         }
@@ -1319,7 +1319,7 @@ struct DetailView: View {
     func runUpNext() { guard let f = upNext else { return }; upNext = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: f) }
     // MARK: Загрузки
     func downloadTapped(_ ep: Episode) {
-        if let d = downloads.item(ep.id) { if d.state == .failed { downloads.retry(ep.id, store: store) }; return }
+        if let d = downloads.item(ep.id) { if downloads.canRetry(d) { downloads.retry(ep.id, store: store) }; return }
         choose(ep, download: true)
     }
     func downloadAll() {

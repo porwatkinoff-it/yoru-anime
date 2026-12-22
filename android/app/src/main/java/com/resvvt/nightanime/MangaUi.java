@@ -51,9 +51,9 @@ final class MangaUi {
   return c;
  }
  final class Grid{final LinearLayout box;LinearLayout row;int count;
-  Grid(LinearLayout parent){box=a.column();box.setClipChildren(false);box.setPadding(a.side(),0,a.side(),0);parent.addView(box);}
-  void add(JSONObject m){int n=a.columns();if(count%n==0){row=a.row();row.setGravity(Gravity.TOP);row.setClipChildren(false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(16);box.addView(row,lp);}
-   View c=card(m,a.gridCardWidth(),null,()->open(m));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);if(count%n!=n-1)lp.rightMargin=dp(12);row.addView(c,lp);count++;}
+  Grid(LinearLayout parent){box=a.column();box.setClipChildren(false);box.setClipToPadding(false);box.setPadding(a.side(),0,a.side(),0);parent.addView(box);}
+  void add(JSONObject m){int n=a.columns();if(count%n==0){row=a.row();row.setGravity(Gravity.TOP);row.setClipChildren(false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(a.tv?24:16);box.addView(row,lp);}
+   View c=card(m,a.gridCardWidth(),null,()->open(m));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);if(count%n!=n-1)lp.rightMargin=a.cardGap();row.addView(c,lp);count++;}
   void clear(){box.removeAllViews();count=0;}}
  // Строка списка: обложка, название, подпись.
  View row(JSONObject m,String caption,Runnable click,Runnable longClick){return row(m,caption,click,longClick,null);}

@@ -5,7 +5,7 @@ def q = { v -> '"' + (v ?: '').toString().replace('\\','\\\\').replace('"','\\"'
 android {
  namespace 'com.resvvt.nightanime'
  compileSdk 36
- defaultConfig { applicationId 'com.resvvt.nightanime'; minSdk 28; targetSdk 35; versionCode 47; versionName '2.3.12'; ndk { abiFilters 'armeabi-v7a','arm64-v8a' }
+ defaultConfig { applicationId 'com.resvvt.nightanime'; minSdk 28; targetSdk 35; versionCode 48; versionName '2.3.12.1'; ndk { abiFilters 'armeabi-v7a','arm64-v8a' }
   buildConfigField 'String', 'SHIKI_ID', q(shikiKeys.client_id); buildConfigField 'String', 'SHIKI_SECRET', q(shikiKeys.client_secret)
   // Время сборки видно в «Аккаунтах»: тестовые сборки одной версии иначе не различить.
   buildConfigField 'String', 'BUILD_DATE', q(new Date().format('dd.MM.yyyy HH:mm')) }
