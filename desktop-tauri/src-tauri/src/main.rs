@@ -384,6 +384,11 @@ fn main() {
             // Проверочная сборка: WebView без постоянного хранилища (иначе localStorage и cookie общие с настоящим Yoru).
             if option_env!("YORU_TEST_DATA_DIR").is_some() { b = b.incognito(true); }
             if let Some(js) = import { b = b.initialization_script(&js); }
+            #[cfg(target_os = "linux")]
+            match dl::local::start(dir.join("Downloads")) {
+                Ok(base) => b = b.initialization_script(format!("window.__yoruDl = {};", serde_json::json!(base))),
+                Err(e) => eprintln!("Yoru: скачанные серии не откроются: {e}"),
+            }
             let win = b.build()?;
             let w = win.clone();
             win.on_window_event(move |e| match e {

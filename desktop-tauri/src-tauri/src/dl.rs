@@ -323,15 +323,18 @@ fn own_origin(req: &http::Request<Vec<u8>>) -> &'static str {
     }
 }
 
+// Отдаём только сами серии и субтитры: <id>.mp4 / <id>.ass|srt|vtt (не index.json и не .part).
+fn servable(name: &str) -> bool {
+    name.split_once('.').is_some_and(|(id, ext)| {
+        !id.is_empty() && id.trim_start_matches('-').chars().all(|c| c.is_ascii_digit()) && ["mp4", "ass", "srt", "vtt"].contains(&ext)
+    })
+}
+
 pub fn serve(app: &AppHandle, req: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let plain = |status: u16| http::Response::builder().status(status).body(Vec::new()).unwrap();
     let raw = req.uri().path().rsplit('/').next().unwrap_or("");
     let name = percent_encoding::percent_decode_str(raw).decode_utf8_lossy().to_string();
-    // Отдаём только сами серии и субтитры: <id>.mp4 / <id>.ass|srt|vtt (не index.json и не .part).
-    let ok = name.split_once('.').is_some_and(|(id, ext)| {
-        !id.is_empty() && id.trim_start_matches('-').chars().all(|c| c.is_ascii_digit()) && ["mp4", "ass", "srt", "vtt"].contains(&ext)
-    });
-    if !ok { return plain(404); }
+    if !servable(&name) { return plain(404); }
     let f = app.state::<Dl>().dir.join(&name);
     let Ok(mut file) = fs::File::open(&f) else { return plain(404) };
     let size = file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -357,4 +360,137 @@ pub fn serve(app: &AppHandle, req: &http::Request<Vec<u8>>) -> http::Response<Ve
         .header("Access-Control-Allow-Origin", own_origin(req));
     if partial { r = r.header("Content-Range", format!("bytes {start}-{}/{size}", start + body.len() as u64 - 1)); }
     r.body(body).unwrap()
+}
+
+// ---------- Файлы для плеера на Linux ----------
+// WebKitGTK играет видео через GStreamer, а тот не умеет читать нашу схему yoru://. Поэтому на Linux серии
+// отдаёт маленький сервер на 127.0.0.1. В адресе случайный ключ: другие программы и сайты файл не откроют.
+#[cfg(any(target_os = "linux", test))]
+pub mod local {
+    use super::servable;
+    use std::{
+        fs,
+        io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
+        net::{TcpListener, TcpStream},
+        path::{Path, PathBuf},
+        sync::Arc,
+        time::Duration,
+    };
+
+    /// Запускает сервер и возвращает адрес папки: http://127.0.0.1:<порт>/<ключ>/
+    pub fn start(dir: PathBuf) -> io::Result<String> {
+        let mut raw = [0u8; 16];
+        getrandom::getrandom(&mut raw).map_err(|e| io::Error::other(e.to_string()))?;
+        let key: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let base = format!("http://127.0.0.1:{}/{key}/", listener.local_addr()?.port());
+        let shared = Arc::new((dir, format!("/{key}/")));
+        std::thread::Builder::new().name("dl-http".into()).spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { std::thread::sleep(Duration::from_millis(50)); continue };
+                let shared = shared.clone();
+                // Не вышло завести поток — соединение просто закроется, плеер попросит ещё раз.
+                let _ = std::thread::Builder::new().spawn(move || { let _ = answer(stream, &shared.0, &shared.1); });
+            }
+        })?;
+        Ok(base)
+    }
+
+    fn head(stream: &TcpStream) -> io::Result<(String, String, Option<String>)> {
+        // Запрос плеера короткий; длиннее 16 КБ не читаем.
+        let mut lines = BufReader::new(stream.take(16 << 10));
+        let mut line = String::new();
+        lines.read_line(&mut line)?;
+        let mut parts = line.split_whitespace();
+        let (method, path) = (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string());
+        let mut range = None;
+        loop {
+            line.clear();
+            if lines.read_line(&mut line)? == 0 || line.trim().is_empty() { break; }
+            if let Some((k, v)) = line.split_once(':') {
+                if k.eq_ignore_ascii_case("range") { range = Some(v.trim().to_string()); }
+            }
+        }
+        Ok((method, path, range))
+    }
+
+    /// Границы куска. Ok(None) — нужен весь файл, Err — такого куска в файле нет.
+    fn bounds(range: Option<&str>, size: u64) -> Result<Option<(u64, u64)>, ()> {
+        let Some((a, b)) = range.and_then(|r| r.strip_prefix("bytes=")).filter(|r| !r.contains(',')).and_then(|r| r.split_once('-')) else { return Ok(None) };
+        let last = size.checked_sub(1).ok_or(())?;
+        let (start, end) = match (a.trim().parse::<u64>(), b.trim().parse::<u64>()) {
+            (Ok(a), Ok(b)) => (a, b.min(last)),
+            (Ok(a), Err(_)) => (a, last),
+            (Err(_), Ok(b)) if b > 0 => (size.saturating_sub(b), last),
+            _ => return Err(()),
+        };
+        if start > end { Err(()) } else { Ok(Some((start, end))) }
+    }
+
+    fn answer(mut stream: TcpStream, dir: &Path, prefix: &str) -> io::Result<()> {
+        // На запись предела нет: на паузе плеер подолгу не забирает данные, а соединение ему ещё нужно.
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let (method, path, range) = head(&stream)?;
+        let mut status = |line: &str, extra: &str| write!(stream, "HTTP/1.1 {line}\r\n{extra}Connection: close\r\n\r\n");
+        if method != "GET" && method != "HEAD" { return status("405 Method Not Allowed", "Content-Length: 0\r\n"); }
+        let file = path.strip_prefix(prefix).filter(|n| servable(n)).and_then(|n| fs::File::open(dir.join(n)).ok().map(|f| (n, f)));
+        let Some((name, mut file)) = file else { return status("404 Not Found", "Content-Length: 0\r\n") };
+        let size = file.metadata()?.len();
+        let kind = if name.ends_with(".mp4") { "video/mp4" } else { "text/plain; charset=utf-8" };
+        let common = format!("Content-Type: {kind}\r\nAccept-Ranges: bytes\r\n");
+        let (start, len) = match bounds(range.as_deref(), size) {
+            Err(()) => return status("416 Range Not Satisfiable", &format!("Content-Range: bytes */{size}\r\nContent-Length: 0\r\n")),
+            Ok(None) => { status("200 OK", &format!("{common}Content-Length: {size}\r\n"))?; (0, size) }
+            Ok(Some((a, b))) => {
+                status("206 Partial Content", &format!("{common}Content-Range: bytes {a}-{b}/{size}\r\nContent-Length: {}\r\n", b - a + 1))?;
+                (a, b - a + 1)
+            }
+        };
+        if method == "HEAD" { return Ok(()); }
+        file.seek(SeekFrom::Start(start))?;
+        io::copy(&mut file.take(len), &mut stream)?;
+        stream.flush()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn ask(base: &str, path: &str, extra: &str) -> (String, Vec<u8>) {
+            let host = base.trim_start_matches("http://").split('/').next().unwrap();
+            let mut s = TcpStream::connect(host).unwrap();
+            write!(s, "GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}\r\n").unwrap();
+            let mut all = Vec::new();
+            s.read_to_end(&mut all).unwrap();
+            let cut = all.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            (String::from_utf8(all[..cut].to_vec()).unwrap(), all[cut..].to_vec())
+        }
+
+        #[test]
+        fn serves_only_episodes_with_the_key() {
+            let dir = std::env::temp_dir().join(format!("yoru-local-{}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            let body: Vec<u8> = (0..3_000_000u32).map(|i| i as u8).collect();
+            fs::write(dir.join("7.mp4"), &body).unwrap();
+            fs::write(dir.join("index.json"), b"[]").unwrap();
+            let base = start(dir.clone()).unwrap();
+            let root = &base[base.rfind(':').unwrap()..];
+            let root = &root[root.find('/').unwrap()..];
+            let ep = format!("{root}7.mp4");
+
+            let (h, b) = ask(&base, &ep, "");
+            assert!(h.starts_with("HTTP/1.1 200") && b == body);
+            let (h, b) = ask(&base, &ep, "Range: bytes=100-\r\n");
+            assert!(h.starts_with("HTTP/1.1 206") && h.contains("Content-Range: bytes 100-2999999/3000000") && b == body[100..]);
+            let (h, b) = ask(&base, &ep, "range: bytes=5-9\r\n");
+            assert!(h.starts_with("HTTP/1.1 206") && b == body[5..10]);
+            let (_, b) = ask(&base, &ep, "Range: bytes=-4\r\n");
+            assert_eq!(b, body[2_999_996..]);
+            assert!(ask(&base, &ep, "Range: bytes=3000000-\r\n").0.starts_with("HTTP/1.1 416"));
+            for bad in ["/7.mp4".to_string(), "/0/7.mp4".into(), format!("{root}index.json"), format!("{root}../7.mp4"), format!("{root}8.mp4"), "/".into()] {
+                assert!(ask(&base, &bad, "").0.starts_with("HTTP/1.1 404"), "{bad}");
+            }
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
 }

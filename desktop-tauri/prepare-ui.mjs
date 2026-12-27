@@ -8,6 +8,7 @@ const index = new URL('index.html', out);
 let html = readFileSync(index, 'utf8');
 // WebKit не считает своей страницу со схемой tauri://, поэтому 'self' дополняем адресами Tauri.
 html = html.replace(/'self'/g, "'self' tauri: http://tauri.localhost")
+           .replace('media-src ', 'media-src http://127.0.0.1:* ') // скачанные серии на Linux
            .replace("connect-src 'self'", "connect-src ipc: http://ipc.localhost 'self'")
            .replace('<script type="module" src="vendor/jassub.js">', '<script src="bridge.js"></script>\n<script type="module" src="vendor/jassub.js">');
 if (!html.includes('bridge.js')) throw new Error('не удалось подключить bridge.js');

@@ -38,7 +38,8 @@
       onServerFailed: on('serverFailed')
     },
     // Скачанные серии отдаёт Rust по своей схеме; WebView2 на Windows видит её как http://yoru.localhost.
-    dlUrl: name => (platform === 'win32' ? 'http://yoru.localhost/dl/' : 'yoru://dl/') + encodeURIComponent(name),
+    // На Linux — по адресу http://127.0.0.1:<порт>/<ключ>/ (его задаёт main.rs): GStreamer нашу схему не читает.
+    dlUrl: name => (window.__yoruDl || (platform === 'win32' ? 'http://yoru.localhost/dl/' : 'yoru://dl/')) + encodeURIComponent(name),
     onFullscreen: on('fullscreenChanged'),
     // Манга: MangaLib через Rust, Com-X — через скрытое окно сайта; картинки — по схеме mimg (на Windows http://mimg.localhost).
     manga: {
