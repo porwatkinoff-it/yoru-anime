@@ -300,6 +300,12 @@ class Player {
     v.addEventListener('play', () => this.paintPlay());
     v.addEventListener('pause', () => { this.paintPlay(); this.save(); this.poke(); });
     v.addEventListener('timeupdate', () => this.tick());
+    // WebKit на Linux после перемотки играет, но «playing» не присылает: раз время идёт, значок загрузки не нужен.
+    let last = -1;
+    v.addEventListener('timeupdate', () => {
+      const t = v.currentTime, step = t - last; last = t;
+      if (step > 0 && step < 2 && !v.paused && !v.seeking) this.busy(false);
+    });
     v.addEventListener('seeked', () => this.save());
     v.addEventListener('progress', () => this.paintBuffer());
     v.addEventListener('ended', () => this.ended());
