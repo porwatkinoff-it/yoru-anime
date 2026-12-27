@@ -4,6 +4,9 @@
 
 mod account;
 mod dl;
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod hwvideo;
 mod manga;
 mod shiki;
 mod text_body;
@@ -331,6 +334,8 @@ fn data_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    hwvideo::prepare();
     let mut builder = tauri::Builder::default();
     // Тестовая сборка со своей папкой данных запускается рядом с обычным Yoru.
     if option_env!("YORU_TEST_DATA_DIR").is_none() {
