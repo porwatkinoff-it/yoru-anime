@@ -35,6 +35,20 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "depends": [
+          "gstreamer1.0-plugins-base",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-gl",
+          "gstreamer1.0-libav"
+        ]
+      }
+    },
     "macOS": {
       "signingIdentity": "-",
       "bundleVersion": "2.3.12.1",
